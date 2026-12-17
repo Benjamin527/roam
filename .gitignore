@@ -10,3 +10,8 @@ node_modules/
 *.json.bak
 .DS_Store
 backups/
+
+Roam-*.html
+journal-route.json
+*.sqlite-wal
+*.sqlite-shm

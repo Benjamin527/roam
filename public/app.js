@@ -426,6 +426,7 @@ const located = (d) =>
   Math.abs(d.lng) <= 180;
 function mapPage(t) {
   return `<div class="grid wide"><section><header><h2>旅程地图</h2>${btn("play", ic("play") + (playing ? "暂停" : "回放"), "outline")}</header>
+ ${demo ? "" : '<p><a class="link" href="/api/roam-journal" target="_blank" rel="noopener noreferrer">行程相册 · 添加照片与放映</a></p>'}
  <div class="map" id="map"></div><div class="tools">${btn("zoomout", "−", "round", "缩小")}${btn("zoomin", "+", "round", "放大")}${btn("fit", "全程", "link")}${btn("tiles", tiles ? "关闭底图" : "加载在线底图", "link")}</div>
  <p class="muted">${tiles ? '在线底图 · <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>' : "路线示意 · 开启底图会向 OpenStreetMap 请求地图瓦片"} · 仅连接已设坐标的城市</p>
  </section><aside><section><header><h3>${ic("pin")}${esc(here().city)}</h3>${btn("city", "编辑坐标", "link")}</header>${stops(t)}${btn("tab:0", "查看当日行程" + ic("next"), "primary")}</section></aside></div>`;
@@ -814,7 +815,7 @@ function settings() {
     `<div class="menu">${trip() ? btn("calendar", ic("cal") + "导出日历 · 提前 30 分钟提醒") + btn("export", ic("bag") + "导出本次行程与账目（不含附件）") : ""}
  ${btn("import", ic("plus") + "导入行程 JSON")}
  ${btn("theme", ic("sun") + "切换深浅模式")}
- ${demo ? "" : btn("cache", ic("map") + (localStorage.offline === "yes" ? "清除离线行程" : "在本机保存离线行程")) + '<p class="muted">离线副本为明文，仅包含行程及备注。请只在个人设备开启，退出登录时清除。</p>' + btn("logout", "退出登录", "danger")}</div>`,
+ ${demo ? "" : btn("cache", ic("map") + (localStorage.offline === "yes" ? "清除离线行程" : "在本机保存离线行程")) + '<p class="muted">离线副本为明文，仅包含行程及备注。请只在个人设备开启，退出登录时清除。</p>' + '<p><a class="link" href="/api/roam-journal" target="_blank" rel="noopener noreferrer">行程相册 · 添加照片与放映</a></p>' + btn("logout", "退出登录", "danger")}</div>`,
   );
 }
 function importForm() {

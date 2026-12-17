@@ -1,4 +1,4 @@
-const CACHE = "roam-v1";
+const CACHE = "roam-v2";
 const shell = [
   "/",
   "/icon.svg",

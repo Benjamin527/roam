@@ -1,3 +1,4 @@
+import { journalHandler } from "./public/journal/server.mjs";
 import http from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
@@ -106,6 +107,7 @@ function validate(trips) {
   }
   return true;
 }
+const journal = journalHandler({db,dir,fail,read});
 const server = http.createServer(async (req, res) => {
   const send = (code, body, type = "application/json") => {
     res.writeHead(code, { "Content-Type": type });
@@ -152,6 +154,8 @@ const server = http.createServer(async (req, res) => {
       return send(200, { ok: true });
     }
     if (!(sessions.get(sid) > now)) fail(401, "请重新登录");
+    if (path === "/api/roam-journal" || path === "/api/memories" || path.startsWith("/api/memories/"))
+      return await journal(req, res, send);
     if (path === "/api/trips" && method === "GET") {
       const { rev, body } = db.prepare("SELECT * FROM state").get();
       return send(200, { rev, trips: JSON.parse(body) });

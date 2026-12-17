@@ -52,6 +52,13 @@ test("private data, conflict protection, file round-trip and persistence", async
   assert.equal((await call("/api/login", "POST", "wrong")).status, 401);
   await login();
   assert.equal((await call("/api/files", "POST", "abc")).status, 415);
+  for (const endpoint of ["/api/roam-journal", "/api/memories", "/api/journal-film"])
+    assert.equal((await call(endpoint, "GET", undefined, false)).status, 401);
+  assert.equal((await call("/api/journal-film", "POST", "<script>bad()</script>")).status, 404);
+  const setup = await call("/api/roam-journal");
+  assert.equal(setup.status, 200);
+  assert.match(setup.headers.get("content-security-policy"), /sha256-/);
+  assert.match(await setup.text(), /Roam-Journal\.html/);
   const file = (await (await call("/api/files", "POST", "%PDF-test")).json())
     .file;
   const url = "/api/files/" + file;
