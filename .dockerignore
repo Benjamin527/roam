@@ -1,0 +1,6 @@
+**
+!public/
+!public/**
+!server.js
+!package.json
+!Dockerfile

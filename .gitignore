@@ -1,0 +1,12 @@
+.env*
+data/
+*.sqlite*
+*.db*
+node_modules/
+*.zip
+*.tar*
+*.pem
+*.key
+*.json.bak
+.DS_Store
+backups/

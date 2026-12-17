@@ -1,0 +1,85 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { randomBytes } from "node:crypto";
+
+test("private data, conflict protection, file round-trip and persistence", async (ctx) => {
+  const dir = mkdtempSync(join(tmpdir(), "roam-test-"));
+  const port = 20000 + Math.floor(Math.random() * 20000);
+  const password = randomBytes(20).toString("hex");
+  let server,
+    session = "";
+  ctx.after(async () => {
+    if (server?.exitCode === null && server.signalCode === null) {
+      server.kill();
+      await once(server, "exit");
+    }
+    rmSync(dir, { recursive: true, force: true });
+  });
+  async function start() {
+    server = spawn(process.execPath, ["server.js"], {
+      env: {
+        ...process.env,
+        HOST: "127.0.0.1",
+        PORT: port,
+        DATA_DIR: dir,
+        ROAM_PASSWORD: password,
+        SECURE_COOKIE: "0",
+      },
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    await once(server.stdout, "data");
+  }
+  const call = (path, method = "GET", body, auth = true) =>
+    fetch("http://127.0.0.1:" + port + path, {
+      method,
+      body,
+      headers: { "X-Roam": "1", Cookie: auth ? session : "" },
+    });
+  async function login() {
+    const r = await call("/api/login", "POST", password);
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get("set-cookie"), /HttpOnly/);
+    session = r.headers.get("set-cookie").split(";")[0];
+  }
+  await start();
+  assert.equal((await call("/healthz")).status, 200);
+  assert.equal((await call("/api/trips")).status, 401);
+  assert.equal((await call("/api/login", "POST", "wrong")).status, 401);
+  await login();
+  assert.equal((await call("/api/files", "POST", "abc")).status, 415);
+  const file = (await (await call("/api/files", "POST", "%PDF-test")).json())
+    .file;
+  const url = "/api/files/" + file;
+  assert.equal((await call(url, "GET", undefined, false)).status, 401);
+  const trips = [
+    {
+      id: "t",
+      name: "Test",
+      days: [{ city: "Example", date: "2030-01-01" }],
+      events: [],
+      costs: [],
+      docs: [{ day: 0, id: "d", file }],
+    },
+  ];
+  const put = (rev) =>
+    call("/api/trips", "PUT", JSON.stringify({ rev, trips }));
+  assert.equal((await put(0)).status, 200);
+  assert.equal((await put(0)).status, 409);
+  server.kill();
+  await once(server, "exit");
+  await start();
+  assert.equal((await call("/api/trips")).status, 401);
+  await login();
+  assert.deepEqual(await (await call("/api/trips")).json(), { rev: 1, trips });
+  assert.equal(await (await call(url)).text(), "%PDF-test");
+  trips[0].docs = [];
+  assert.equal((await put(1)).status, 200);
+  assert.equal((await call(url)).status, 404);
+  await call("/api/logout", "POST");
+  assert.equal((await call("/api/trips")).status, 401);
+});
