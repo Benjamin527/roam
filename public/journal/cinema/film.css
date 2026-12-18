@@ -1,0 +1,44 @@
+#film{position:fixed;inset:0;width:100%;height:100%;z-index:2;cursor:zoom-in}
+#source{border:1px solid #f5d19e77;color:#f5d19e;border-radius:24px;padding:7px 16px}
+#source:after{content:' ⇄'}
+.samples #begin span{font-size:0}
+.samples #begin span:after{content:'播放示例';font-size:16px}
+#stats{font-size:13px}
+#stats:after{content:' ⓘ'}
+.samples:not(.cover) #cut:before{content:'示例';border:1px solid #ffda9d7a;color:var(--gold);padding:0 6px;border-radius:4px;font-size:11px}
+.photo header,.photo footer{text-shadow:0 1px 4px #000;filter:drop-shadow(0 1px 6px #0008)}
+.photo #sceneText{visibility:hidden}
+#swatches{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:16px 0}
+#swatches button{background:#1b3042;border-radius:12px;display:flex;flex-direction:column;align-items:flex-start;padding:13px 12px;gap:4px;border:1px solid #bbc9df1a}
+#swatches button small{font-size:12px;color:#bdcad4;text-align:left}
+#swatches button strong{font-size:16px}
+#swatches [aria-pressed=true]{border-color:var(--gold);background:#383535;color:var(--gold)}
+#swatches #reset{align-items:center;background:transparent;color:var(--gold);font-size:13px}
+.samplebox{position:relative;margin-top:16px}
+#monitor{width:100%;display:block;border-radius:13px}
+#sampleflag{position:absolute;right:10px;top:10px;background:#081725a6;color:#fff9;padding:3px 8px;font-size:11px;border-radius:5px}
+.sources{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;color:#bccdd9}
+#saveFilm{display:inline-flex;padding:12px 22px;text-decoration:none}
+#encodeProgress{accent-color:#f7d09e;width:100%}
+#rangeChapter{margin-top:12px}
+#speed{font-size:14px}
+@media(max-width:790px){
+ nav{gap:13px} nav button{font-size:13px} nav i,.samples:not(.cover) #cut:before{display:none}
+ #home{font-size:18px;gap:4px}#home svg{width:24px}
+ #source{font-size:12px;padding:4px 7px}
+ #stats{font-size:11px}#backup{font-size:12px}
+ .controls{gap:11px}.controls button{min-width:20px}
+ #swatches button{padding:10px 8px}
+ #swatches button small{font-size:11px}
+}
+@media(max-width:405px){#foot{gap:4px}#stats{max-width:35%}#home svg{display:none}nav{gap:10px}nav button{font-size:12px}.controls{gap:7px}#clock{font-size:11px}#swatches button small{font-size:10px}}
+
+#stats{font-variant-numeric:tabular-nums}
+@media(max-width:405px){#stats{max-width:none;font-size:10px;line-height:1.2}#source{font-size:11px}#backup{font-size:11px}}
+@media(max-width:360px){#add{padding:7px 9px}nav{gap:8px}#stats{max-width:32%}.controls{gap:5px}.controls button{min-width:17px}}
+@media(orientation:landscape) and (max-height:530px){
+ .controls button{min-height:23px}footer{bottom:1vh}.controls{gap:14px}#progress{height:16px}
+}
+#swatches button[aria-pressed=true] strong:before{content:"✓  ";color:#f8d6a2;font:14px sans-serif}
+#sampleflag{color:#fff}
+#film[hidden]{display:none}

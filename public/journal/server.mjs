@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto'
 import {readFileSync, existsSync} from 'node:fs'
 import {join} from 'node:path'
+import {installCinema} from './cinema/install.mjs'
 import {enhance} from './adapter.mjs'
 
 // The standalone player is an administrator-installed executable, like this
@@ -16,7 +17,10 @@ export function journalHandler({db,dir,fail,read}){
   db.exec(`CREATE TABLE IF NOT EXISTS journal_2027(id TEXT PRIMARY KEY,k INTEGER,at REAL,note TEXT,taken TEXT,sortkey INTEGER,photo BLOB,thumb BLOB);
     CREATE INDEX IF NOT EXISTS album_node ON journal_2027(k,sortkey);`)
   const setup=page(readAsset('setup.html'))
-  const build=src=>page(enhance(src,readAsset('picker.css')))
+  const build=src=>{
+    const enhanced=enhance(src,readAsset('picker.css'))
+    return page(enhanced.includes('id="world"')?installCinema(enhanced):enhanced)
+  }
   const file=join(dir,'Roam-Journal.html')
   let film=null
   if(existsSync(file)){
