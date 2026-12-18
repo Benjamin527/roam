@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { randomBytes } from "node:crypto";
@@ -79,6 +79,9 @@ test("private data, conflict protection, file round-trip and persistence", async
   assert.equal((await put(0)).status, 409);
   server.kill();
   await once(server, "exit");
+  // Exercise the album storage with a synthetic shell, without a real film.
+  writeFileSync(join(dir, "Roam-Journal.html"),
+    "<style></style><script>(()=>{function nh(){}function Cc(){}R1();})();</script>");
   await start();
   assert.equal((await call("/api/trips")).status, 401);
   await login();
@@ -87,6 +90,30 @@ test("private data, conflict protection, file round-trip and persistence", async
   trips[0].docs = [];
   assert.equal((await put(1)).status, 200);
   assert.equal((await call(url)).status, 404);
+  const root = "/api/memories";
+  const entry = { id: "a".repeat(32), k: 1, at: 0.4, taken: "", note: "", order: 1 };
+  const photo = root + "/" + entry.id;
+  const jpg = Buffer.from("ffd8ff00ffd9", "hex");
+  const pack = Buffer.concat([Buffer.from(JSON.stringify(entry) + "\n" + jpg.length + "\n"), jpg, jpg]);
+  assert.match(await (await call("/api/roam-journal")).text(), /scene-search/);
+  assert.equal((await call(root, "POST", pack.subarray(0, -1))).status, 415);
+  assert.equal((await call(root, "POST", pack)).status, 201);
+  assert.equal((await call(root, "POST", pack)).status, 409);
+  entry.k = 3;
+  entry.note = "A <caption>";
+  assert.equal((await call(photo, "PUT", JSON.stringify(entry))).status, 200);
+  server.kill();
+  await once(server, "exit");
+  await start();
+  assert.equal((await call(photo)).status, 401);
+  await login();
+  assert.deepEqual(await (await call(root)).json(), [entry]);
+  for (const path of [photo, photo + "/small"]) {
+    assert.equal((await call(path, "GET", undefined, false)).status, 401);
+    assert.deepEqual(Buffer.from(await (await call(path)).arrayBuffer()), jpg);
+  }
+  assert.equal((await call(photo, "DELETE")).status, 200);
+  assert.equal((await call(photo)).status, 404);
   await call("/api/logout", "POST");
   assert.equal((await call("/api/trips")).status, 401);
 });

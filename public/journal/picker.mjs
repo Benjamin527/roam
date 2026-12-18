@@ -9,7 +9,6 @@ export function installScenes(api, makeScenes, allocate) {
   const photos = g => g.slots.flatMap(c => byChapter(c.k))
   let pending, batch = [], loading = false
   const button = (cmd,text,cls='') => `<button data-scene="${cmd}" class="${cls}">${text}</button>`
-  const labels = {0:'飞机',1:'火车',2:'轮渡',3:'夜间大巴'}
   function browse(upload=false) {
     batch = []
     function card(g) {
@@ -51,12 +50,30 @@ export function installScenes(api, makeScenes, allocate) {
   }
   function album(k) {
     const g = groupOf(k), items = photos(g)
-    const first = items[0]?.k ?? g.id
+    const first = api.current()===k ? k : (items[0]?.k ?? g.id)
     panel(esc(g.name), `<p class="hint">${items.length} 张照片 · ${g.road?'乘坐时放映':'停留时放映'}</p>
       <div class="actions">${button('pick:'+g.id,icon('plus')+'添加照片','gold')}
       <button class="border" data-go="start:${first}">${icon('play')}从这里放映</button></div>
       <div class="grid">${items.map(x=>`<button data-go="view:${x.id}">${thumb(x)}<span>${esc(x.note||x.taken.replace('T',' ')||chapters[x.k].stamp)}</span><small>${chapters[x.k].stamp}${g.road?' · '+Math.round(x.at*100)+'%':''}</small></button>`).join('')}</div>
       ${items.length?'<p class="hint">点照片可放大、改日期或调整放映位置。</p>':'<p class="empty">这里还没有照片</p>'}`,'list')
+  }
+  function gallery(id) {
+    const x=api.get(id)
+    if(!x)return
+    const g=groupOf(x.k), items=photos(g), index=items.findIndex(item=>item.id===id)
+    const {nav}=api
+    const step=offset=>'view:'+items[(index+offset+items.length)%items.length].id
+    panel(esc(g.name)+'　'+(index+1)+' / '+items.length,
+      `<img id="large" alt="正在加载"><p>${esc(x.note)}</p>
+      <small>${esc(x.taken.replace('T','　')||chapters[x.k].stamp)}</small>
+      <div class="actions">
+        ${nav(step(-1),icon('left'),'prior')}
+        ${nav('edit:'+id,'编辑','border')}
+        ${nav('watch:'+id,'从这张放映','gold')}
+        ${nav(step(1),icon('right'),'later')}
+      </div>`,'album:'+x.k,true)
+    const img=$('#large')
+    api.photoURL(id).then(url=>{if(img.isConnected)img.src=url}).catch(e=>notify(e.message))
   }
   function pick(k) {
     pending=groupOf(k)
@@ -69,12 +86,23 @@ export function installScenes(api, makeScenes, allocate) {
     const choices=groups.map(g=>`<option value="${g.id}" ${g===pending?'selected':''}>${esc(g.name)}</option>`).join('')
     panel('确认收录', `<label for="destination" class="field">照片场景</label><select id="destination">${choices}</select>
       <div class="scene-preview">${files.slice(0,8).map(()=>'<img alt="">').join('')}</div>
-      <p class="hint" id="placement"></p><div class="actions">${button('save','收录 '+files.length+' 张照片','gold')}${button('again','重新选图','border')}</div>
+      <div id="occurrence"></div><p class="hint" id="placement"></p>
+      <div class="actions">${button('save','收录 '+files.length+' 张照片','gold')}${button('again','重新选图','border')}</div>
       <p class="hint">${api.storage()} 保存长边最大 2560 像素的副本，请保留原片。</p>`,'list')
     dialog.querySelectorAll('.scene-preview img').forEach((img,i)=>{img.src=api.previewURL(files[i])})
     const update=()=>{
       pending=groupOf(Number($('#destination').value))
-      $('#placement').textContent='放映场景 · '+pending.name+(pending.slots.length>1?'。按当地拍摄日期匹配，未匹配的照片优先放在照片较少的同类场景。可在编辑里改日期。':'。')
+      const repeats=pending.slots.length>1
+      $('#occurrence').innerHTML=repeats?`<label for="when" class="field">放映时间</label>
+        <select id="when"><option value="">自动匹配拍摄日期</option>${pending.slots.map((c,i)=>
+          `<option value="${c.k}">第 ${i+1} 次 · ${esc(c.stamp)}</option>`).join('')}</select>`:''
+      const hint=()=>{
+        $('#placement').textContent=!repeats?'将在「'+pending.name+'」放映。':
+          $('#when').value?'这批照片都会放在选中的这一次。':
+          '没有匹配日期时，优先放到正在播放的同类片段，否则选照片较少的那次。'
+      }
+      if(repeats)$('#when').onchange=hint
+      hint()
     }
     $('#destination').onchange=update
     update()
@@ -84,6 +112,8 @@ export function installScenes(api, makeScenes, allocate) {
     loading=true
     api.busy(true)
     const group=pending, files=batch, errors=[]
+    const choice=$('#when')?.value
+    const target=choice?{...group,slots:group.slots.filter(c=>c.k===Number(choice))}:group
     batch=[]
     let saved=0
     panel('正在收录到'+esc(group.name),'<p id="progress-note"></p>')
@@ -95,7 +125,7 @@ export function installScenes(api, makeScenes, allocate) {
         entries.push({file,taken})
       }
       entries.sort((a,b)=>(a.taken||'z').localeCompare(b.taken||'z'))
-      const plan=allocate(group,entries,k=>byChapter(k).length,api.current())
+      const plan=allocate(target,entries,k=>byChapter(k).length,api.current())
       for (const [index,row] of plan.entries()){
         $('#progress-note').textContent=(index+1)+' / '+files.length+'　'+row.file.name
         try{
@@ -146,5 +176,5 @@ export function installScenes(api, makeScenes, allocate) {
       return `<option value="${c.k}" ${c.k===k?'selected':''}>${esc(g.name+suffix)}</option>`
     }).join('')).join('')
   }
-  return {album, list:()=>browse(), editOptions, pick}
+  return {album, gallery, list:()=>browse(), editOptions, pick}
 }

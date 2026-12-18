@@ -30,3 +30,18 @@ test('night travel, missing metadata, manual context and uneven counts',()=>{
 test('an incompatible local player is not silently patched',()=>{
   assert.throws(()=>enhance('<html></html>',''),/Incompatible/)
 })
+
+test('installing a previously enhanced player replaces the picker once',()=>{
+  const source='<style></style><script>(()=>{function nh(){}function Cc(){}R1();})();</script>'
+  const upgraded=enhance(enhance(source,'old-css'),'new-css')
+  assert.equal(upgraded,enhance(source,'new-css'))
+  assert.equal(upgraded.split('nh=scenes.gallery').length,2)
+  assert.throws(()=>enhance(upgraded.replace('/* roam-scenes:end */',''),''),/Incompatible/)
+})
+
+test('an explicit occurrence overrides the camera date for the whole batch',()=>{
+  const scene=group('轮渡')
+  const target={...scene,slots:[scene.slots[1]]}
+  const plan=allocate(target,[{taken:'2030-05-02T12:00'},{taken:''}],()=>0,3)
+  assert.deepEqual(plan.map(row=>[row.slot.k,row.at]),[[5,1/3],[5,2/3]])
+})
