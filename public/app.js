@@ -848,7 +848,7 @@ function view(key) {
   const d = trip().docs.find((a) => a.id === key),
     url = "/api/files/" + d.file;
   show(
-    esc(d.title),
+    d.title,
     (d.mime.startsWith("image")
       ? `<img class="full" src="${url}" alt="">`
       : "") +

@@ -1,5 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {getEventListeners} from 'node:events'
+import {readFileSync} from 'node:fs'
+import {runInNewContext} from 'node:vm'
 import {validSetting,validPatch,mergeSetting,updateDraft,snapshotFields} from './public/journal/cinema/preferences.mjs'
 import {createTiming} from './public/journal/cinema/timing.mjs'
 import {installCinema} from './public/journal/cinema/install.mjs'
@@ -106,4 +109,47 @@ test('pending edits survive JSON, reject malformed data and only clear acknowled
   assert.deepEqual(remaining,{1:{style:4},2:{camera:'eye'}})
   assert.deepEqual(updateDraft(remaining,Object.entries(remaining),true),{})
   assert.deepEqual(updateDraft(saved,[[1,{style:99}],['__proto__',{style:4}]]),saved)
+})
+
+test('Studio releases its frame and listeners on re-entry, panel replacement and close',()=>{
+  const Ge=Object.assign(new EventTarget(),{open:true})
+  const document=Object.assign(new EventTarget(),{body:{append(){}},createElement:()=>({})})
+  const nodes=new Map(), frames=new Set(), observers=new Set()
+  const $=id=>{
+    if(!nodes.has(id))nodes.set(id,{isConnected:true,options:[{}],
+      querySelectorAll:()=>[],getContext:()=>({canvas:{},fillRect(){}}),
+      classList:{contains:()=>false}})
+    return nodes.get(id)
+  }
+  const source=readFileSync(new URL('./public/journal/cinema/studio.js',import.meta.url),'utf8')
+  const open=runInNewContext(source+'\nstudio',{
+    $,Ge,document,window:new EventTarget(),performance,
+    requestAnimationFrame(fn){frames.add(fn);return fn},
+    cancelAnimationFrame(fn){frames.delete(fn)},
+    MutationObserver:class {
+      constructor(notify){this.notify=notify}
+      observe(){observers.add(this)}
+      disconnect(){observers.delete(this)}
+    },
+    Yr(){nodes.delete('#studio')},fn:()=>'',mi:[],xr:[{k:0,start:0,end:1,stamp:'',inserts:[]}],
+    styles:[['','']],project:[0],tl:()=>[],examples:()=>[],demo:false,
+    pace:()=>({hold:2}),idx:()=>'',matte:'',je:null,clearFailedPictures(){},
+    select:()=>({i:0,neighbor:{index:0}}),draw(){},An:assert.fail,
+  })
+  function check(count){
+    assert.equal(getEventListeners(document,'visibilitychange').length,count)
+    assert.equal(getEventListeners(Ge,'settings-synced').length,count)
+    assert.equal(getEventListeners(Ge,'close').length,count)
+    assert.equal(frames.size,2*count) // One focus callback and one preview frame.
+    if(!count)assert.equal(observers.size,0)
+  }
+  open(0);check(1)
+  open(0);check(1)
+  // The photo picker replaces the dialog contents without closing it.
+  $('#studio').isConnected=false
+  for(const observer of observers)observer.notify()
+  check(0)
+  open(0);check(1)
+  Ge.dispatchEvent(new Event('close'))
+  check(0)
 })

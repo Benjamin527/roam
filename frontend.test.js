@@ -7,16 +7,32 @@ const source = (file) => readFileSync(new URL("./public/" + file, import.meta.ur
 
 // Exercise the same classic scripts served to browsers, without a DOM dependency.
 function app() {
-  const element = {};
   const noop = () => {};
-  return runInNewContext(source("app.js") + "\n({downloadName, cachedWeather, weatherCache, weatherKey})", {
+  const element = { showModal: noop };
+  return runInNewContext(source("app.js") + `
+    ({downloadName, cachedWeather, weatherCache, weatherKey,
+      openAttachment(doc) {
+        trips = [{ docs: [doc] }];
+        view(doc.id);
+        return modal.innerHTML;
+      }
+    })`, {
     window: { addEventListener: noop },
     navigator: {}, localStorage: {},
-    document: { documentElement: {}, querySelector: () => element, addEventListener: noop },
+    document: { body: { append: noop }, documentElement: {}, querySelector: () => element, addEventListener: noop },
     fetch: async () => Response.json({ trips: [], rev: 0 }),
     Date, Response,
   });
 }
+
+test("attachment dialog escapes its title exactly once", () => {
+  const html = app().openAttachment({
+    id: "doc", file: "a".repeat(64), mime: "application/pdf",
+    title: 'A & B "seat" <ticket>.pdf',
+  });
+  assert.ok(html.includes("<h2>A &amp; B &quot;seat&quot; &lt;ticket&gt;.pdf</h2>"));
+  assert.ok(html.includes('download="A &amp; B _seat_ _ticket_.pdf"'));
+});
 
 test("download names are safe, preserve matching extensions and handle JPEG aliases", () => {
   const { downloadName } = app();

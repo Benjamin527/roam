@@ -193,9 +193,11 @@ function trialFrame(p){
  if(audition<0||exporting)return
  if(p.k!==audition||Pe>=p.end-.04)finishTrial()
 }
+let stopStudio=null
 function studio(initial,overview=false){
+ stopStudio?.()
  const phone=()=>matchMedia('(max-width:820px)').matches
- let k=Math.max(0,initial),previewId=0,cycle,undo=null
+ let k=Math.max(0,initial),previewId=0,cycle,focusFrame,undo=null
  const actualCount=p=>tl(p.k).length
  const countText=p=>actualCount(p)?actualCount(p)+' 张':'待添加'
  const sheet=p=>`<button class="part" data-part="${p.k}" aria-current="false">
@@ -315,7 +317,11 @@ function studio(initial,overview=false){
   const b=e.target.closest('[data-part]')
   if(b)move(+b.dataset.part)
  }
- $('#allParts').onclick=()=>{root.classList.add('overview');requestAnimationFrame(focusRow)}
+ $('#allParts').onclick=()=>{
+  root.classList.add('overview')
+  cancelAnimationFrame(focusFrame)
+  focusFrame=requestAnimationFrame(focusRow)
+ }
  $('#partPrev').onclick=()=>move(k-1)
  $('#partNext').onclick=()=>move(k+1)
  $('#designs').onclick=e=>{
@@ -350,12 +356,21 @@ function studio(initial,overview=false){
  $('#try').onclick=()=>{cameraPart=-1;audition=k;tryBadge.hidden=false;Cp(k)}
  const sync=()=>{if(root.isConnected&&Ge.open&&!document.hidden)preview()}
  const visibility=()=>{if(document.hidden)cancelAnimationFrame(cycle);else sync()}
- document.addEventListener('visibilitychange',visibility)
- Ge.addEventListener('settings-synced',sync)
- Ge.addEventListener('close',()=>{
+ // Picking photos replaces the panel in place. Cancelling the picker leaves it intact.
+ const observer=new MutationObserver(()=>{if(!root.isConnected)stopStudio?.()})
+ stopStudio=()=>{
+  ++previewId
   cancelAnimationFrame(cycle)
+  cancelAnimationFrame(focusFrame)
+  observer.disconnect()
   document.removeEventListener('visibilitychange',visibility)
   Ge.removeEventListener('settings-synced',sync)
- },{once:true})
- preview();requestAnimationFrame(focusRow)
+  Ge.removeEventListener('close',stopStudio)
+  stopStudio=null
+ }
+ observer.observe(Ge,{childList:true})
+ document.addEventListener('visibilitychange',visibility)
+ Ge.addEventListener('settings-synced',sync)
+ Ge.addEventListener('close',stopStudio)
+ preview();focusFrame=requestAnimationFrame(focusRow)
 }
