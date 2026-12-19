@@ -12,6 +12,7 @@ process.umask(0o077);
 mkdirSync(dir, { recursive: true });
 const db = new DatabaseSync(join(dir, "roam.sqlite"));
 db.exec(`
+ PRAGMA busy_timeout=5000;
  PRAGMA journal_mode=WAL;
  CREATE TABLE IF NOT EXISTS state(id INTEGER PRIMARY KEY, rev INTEGER, body TEXT);
  INSERT OR IGNORE INTO state VALUES(1,0,'[]');
@@ -57,7 +58,7 @@ async function read(req, max) {
   }
   return Buffer.concat(data);
 }
-function validate(trips) {
+function validate(trips, files) {
   if (!Array.isArray(trips) || trips.length > 100) return false;
   const ids = new Set();
   for (const t of trips) {
@@ -96,18 +97,22 @@ function validate(trips) {
       )
     )
       return false;
-    if (
-      !t.docs.every(
-        (d) =>
-          /^[0-9a-f]{64}$/.test(d.file) &&
-          db.prepare("SELECT 1 FROM files WHERE id=?").get(d.file),
-      )
-    )
-      return false;
+    for (const { file } of t.docs) {
+      if (typeof file !== "string" || !/^[0-9a-f]{64}$/.test(file)) return false;
+      files.add(file);
+    }
   }
   return true;
 }
-const journal = journalHandler({db,dir,fail,read});
+// One bound parameter also handles lists larger than SQLite's variable limit.
+const findFiles = db.prepare(
+  "SELECT id FROM files WHERE id IN (SELECT value FROM json_each(?))",
+);
+function cacheBinary(res) {
+  res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
+  res.setHeader("Vary", "Cookie");
+}
+const journal = journalHandler({db,dir,fail,read,cacheBinary});
 const server = http.createServer(async (req, res) => {
   const send = (code, body, type = "application/json") => {
     res.writeHead(code, { "Content-Type": type });
@@ -164,12 +169,14 @@ const server = http.createServer(async (req, res) => {
       const { rev, trips } = JSON.parse(
         (await read(req, 4 * 1024 ** 2)).toString(),
       );
-      if (!Number.isSafeInteger(rev) || !validate(trips))
+      const keep = new Set();
+      if (!Number.isSafeInteger(rev) || !validate(trips, keep))
         fail(400, "行程格式有误");
-      const old = JSON.parse(db.prepare("SELECT body FROM state").get().body);
-      const keep = new Set(trips.flatMap((t) => t.docs.map((d) => d.file)));
       db.exec("BEGIN IMMEDIATE");
       try {
+        const old = JSON.parse(db.prepare("SELECT body FROM state").get().body);
+        if (keep.size && findFiles.all(JSON.stringify([...keep])).length !== keep.size)
+          fail(400, "行程格式有误");
         const result = db
           .prepare("UPDATE state SET rev=rev+1,body=? WHERE rev=?")
           .run(JSON.stringify(trips), rev);
@@ -211,7 +218,8 @@ const server = http.createServer(async (req, res) => {
         .get(path.slice(11));
       if (!row) fail(404, "找不到附件");
       if (row.mime === "application/pdf")
-        res.setHeader("Content-Disposition", 'attachment; filename="roam.pdf"');
+        res.setHeader("Content-Disposition", "attachment");
+      cacheBinary(res);
       return send(200, Buffer.from(row.bytes), row.mime);
     }
     send(404, {});

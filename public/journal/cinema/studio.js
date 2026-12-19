@@ -23,7 +23,7 @@ async function loadSettings(){
    if(!res.ok)throw Error()
    saved=await res.json()
   }else saved=JSON.parse(localStorage.getItem(storageKey)||'{}')
-  if(!Object.keys(saved).length&&(!Dr||!sessionStorage.getItem(draftKey))){
+  if(!Object.keys(saved).length&&(!Dr||!Object.keys(readDraft()).length)){
    const legacy=JSON.parse(localStorage.getItem('roam.cinema.styles.1')||'null')
    if(Array.isArray(legacy))legacy.forEach((style,k)=>{
     if(style!==presets[k])applySetting(k,{style})
@@ -33,26 +33,49 @@ async function loadSettings(){
  }catch{statusLine('未能读取设置，请检查登录或浏览器存储')}
  resumeDraft()
 }
-const draftKey='roam.pending.cuts.v1'
+const draftKey='roam.cinema.pending.1'
+const oldDraftKey='roam.pending.cuts.v1'
 const fields=['style','camera','hold']
-function rememberDraft(){
- try{
-  if(dirty.size)sessionStorage.setItem(draftKey,JSON.stringify(Object.fromEntries(dirty)))
-  else sessionStorage.removeItem(draftKey)
- }catch{}
+function readDraft(){
+ let saved={}
+ try{saved=JSON.parse(localStorage.getItem(draftKey)||'{}')}catch{}
+ let legacy={}
+ try{legacy=JSON.parse(sessionStorage.getItem(oldDraftKey)||'{}')}catch{}
+ return updateDraft(legacy,Object.entries(saved||{}))
 }
-function resumeDraft(){
- if(!Dr)return
+function rememberDraft(changes,acknowledge=false){
+ const next=updateDraft(readDraft(),changes,acknowledge)
+ const value=Object.keys(next).length?JSON.stringify(next):null
  try{
-  const saved=JSON.parse(sessionStorage.getItem(draftKey)||'{}')
-  for(const [key,patch] of Object.entries(saved)){
-   if(!validPatch(key,patch))continue
-   const k=Number(key)
-   applySetting(k,mergeSetting(config.get(k),patch))
-   dirty.set(k,patch)
-  }
- }catch{}
+  if(value)localStorage.setItem(draftKey,value)
+  else localStorage.removeItem(draftKey)
+ }catch{
+  try{
+   if(value)sessionStorage.setItem(oldDraftKey,value)
+   else sessionStorage.removeItem(oldDraftKey)
+  }catch{}
+  return false
+ }
+ try{sessionStorage.removeItem(oldDraftKey)}catch{}
+ return true
+}
+function resumeDraft(refresh=false){
+ if(!Dr||writing)return
+ const saved=Object.entries(readDraft())
+ for(const [key,patch] of saved){
+  const k=Number(key)
+  const pending={...dirty.get(k),...patch}
+  applySetting(k,mergeSetting(config.get(k),pending))
+  dirty.set(k,pending)
+ }
+ if(refresh&&saved.length)refreshSettings()
  if(dirty.size)flushChanges()
+}
+function refreshSettings(){
+ if(exporting)return
+ Xc()
+ if(Ke)switchCamera(Ke,true)
+ Ge.dispatchEvent(new Event('settings-synced'))
 }
 function saveLocal(){
  try{
@@ -64,12 +87,9 @@ function saveLocal(){
 }
 function persist(keys,changed=fields){
  if(!Dr)return saveLocal()
- for(const k of keys){
-  const patch={...dirty.get(k)}
-  for(const name of changed)patch[name]=config.get(k)?.[name]??null
-  dirty.set(k,patch)
- }
- rememberDraft()
+ const edits=snapshotFields(config,keys,changed)
+ for(const [k,patch] of edits)dirty.set(k,{...dirty.get(k),...patch})
+ rememberDraft(edits)
  flushChanges()
 }
 async function sendSettings(changes,fillOnly=false){
@@ -94,21 +114,17 @@ async function flushChanges(){
      applySetting(k,updated[k]);refresh=true
     }
    }
-   rememberDraft()
-   if(refresh&&!exporting){
-    Xc()
-    if(Ke)switchCamera(Ke,true)
-    Ge.dispatchEvent(new Event('settings-synced'))
-   }
+   rememberDraft(batch,true)
+   if(refresh)refreshSettings()
   }
   statusLine('已保存到 Roam')
   try{localStorage.removeItem('roam.cinema.styles.1')}catch{}
  }catch{
   statusLine('保存失败 · 点此重试')
-  An('改动暂存于此标签页，联网后会重试')
+  An(rememberDraft(dirty)?'改动已存入本机，联网或重新打开后会重试':'本机存储不可用，请保持此页打开并重试')
  }finally{writing=false}
 }
-window.addEventListener('online',flushChanges)
+window.addEventListener('online',()=>resumeDraft(true))
 function backupSettings(){
  return Object.fromEntries(config)
 }
@@ -225,11 +241,13 @@ function studio(initial,overview=false){
  }
  function move(target){
   if(!mi[target])return
-  k=target;undo=null;showPart();if(!phone())focusRow()
+  k=target
+  if(undo?.before.size===1)undo=null
+  showPart();if(!phone())focusRow()
  }
  function update(value){
   const changed=value?fields.filter(f=>config.get(k)?.[f]!==value[f]):fields
-  undo={k,old:config.get(k)??null,changed}
+  undo={before:snapshotFields(config,[k],changed),changed}
   applySetting(k,value)
   persist([k],changed);refreshPart()
  }
@@ -239,9 +257,10 @@ function studio(initial,overview=false){
   preview()
  }
  async function preview(){
-  clearFailedPictures()
   const token=++previewId
   cancelAnimationFrame(cycle)
+  if(document.hidden)return
+  clearFailedPictures()
   const part=xr[k],setting=config.get(k)||{},style=project[k]
   const hold=seconds(k,pace(part,1).hold)
   const src=part.inserts.length?part.inserts.slice(0,2).map(s=>s.x):examples(k)
@@ -255,6 +274,7 @@ function studio(initial,overview=false){
   $('#hold').options[0].textContent='自动 · '+pace(part,1).hold+' 秒'
   $('#hold').value=setting.hold??''
   $('#undoPart').disabled=!undo
+  $('#undoPart').textContent=undo?.before.size>1?'撤销全部应用':'撤销'
   $('#resetPart').disabled=!config.has(k)
   statusLine(storageMessage||'点选即保存')
   $('#timing').textContent=part.stamp.split(' ')[0]+' · '+Number((part.end-part.start).toFixed(1))+' 秒'
@@ -270,17 +290,22 @@ function studio(initial,overview=false){
    const list=src.length?src:[{note:'画面示意'}]
    const p={...part,inserts:list.map((x,i)=>({x,index:i,begin:i*hold,end:(i+1)*hold}))}
    const pair=src.length?await Promise.all(src.map(picture)):[je?.domElement]
-   if(token!==previewId||!root.isConnected)return
+   if(token!==previewId||!root.isConnected||document.hidden)return
    const frame=(out,j,t)=>{
     const sel=select(p,t,j)
     out.fillStyle=matte;out.fillRect(0,0,out.canvas.width,out.canvas.height)
     draw(out,p,sel,[pair[sel.i],pair[sel.neighbor.index]],j,1,true)
    }
    for(const b of choices)frame(b.querySelector('canvas').getContext('2d'),+b.dataset.style,hold*.44)
-   const start=performance.now()
+   const start=performance.now(),interval=1000/24
+   let last=start-interval
    const loop=now=>{
-    if(token!==previewId||!root.isConnected||!Ge.open)return
-    if(!root.classList.contains('overview')||!phone())frame(ctx,style,((now-start)/1000+hold*.3)%(hold*list.length))
+    if(token!==previewId||!root.isConnected||!Ge.open||document.hidden)return
+    const elapsed=now-last
+    if(elapsed>=interval){
+     last=now-elapsed%interval
+     if(!root.classList.contains('overview')||!phone())frame(ctx,style,((now-start)/1000+hold*.3)%(hold*list.length))
+    }
     cycle=requestAnimationFrame(loop)
    }
    loop(start)
@@ -309,20 +334,28 @@ function studio(initial,overview=false){
  $('#resetPart').onclick=()=>update(null)
  $('#undoPart').onclick=()=>{
   if(!undo)return
-  const {old,changed}=undo
-  const patch=Object.fromEntries(changed.map(f=>[f,old?.[f]??null]))
-  applySetting(k,mergeSetting(config.get(k),patch));undo=null;persist([k],changed);refreshPart()
+  const {before,changed}=undo
+  for(const [key,patch] of before)applySetting(key,mergeSetting(config.get(key),patch))
+  undo=null;persist(before.keys(),changed);refreshPart()
  }
  $('#every').onclick=()=>{
   const style=project[k]
   if(!confirm('将全部片段改为「'+styles[style][0]+'」？保留各段视角和时长。'))return
-  for(const p of mi)applySetting(p.k,{...config.get(p.k),style})
-  undo=null;persist(mi.map(p=>p.k),['style']);refreshPart()
+  const keys=mi.map(p=>p.k)
+  undo={before:snapshotFields(config,keys,['style']),changed:['style']}
+  for(const key of keys)applySetting(key,{...config.get(key),style})
+  persist(keys,['style']);refreshPart()
  }
  $('#startHere').onclick=()=>{cameraPart=-1;Cp(k)}
  $('#try').onclick=()=>{cameraPart=-1;audition=k;tryBadge.hidden=false;Cp(k)}
- const sync=()=>{if(root.isConnected)preview()}
+ const sync=()=>{if(root.isConnected&&Ge.open&&!document.hidden)preview()}
+ const visibility=()=>{if(document.hidden)cancelAnimationFrame(cycle);else sync()}
+ document.addEventListener('visibilitychange',visibility)
  Ge.addEventListener('settings-synced',sync)
- Ge.addEventListener('close',()=>Ge.removeEventListener('settings-synced',sync),{once:true})
+ Ge.addEventListener('close',()=>{
+  cancelAnimationFrame(cycle)
+  document.removeEventListener('visibilitychange',visibility)
+  Ge.removeEventListener('settings-synced',sync)
+ },{once:true})
  preview();requestAnimationFrame(focusRow)
 }

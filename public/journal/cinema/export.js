@@ -19,8 +19,14 @@ async function encode(parts,short,width,fps,progress){
  let still=-1
  const total=lengths.reduce((a,b)=>a+b,0)
  const prev=[hn,Pe,el,bf,Nc]
+ const warning=$('#exportWarning')
+ const visibility=()=>{
+  if(warning&&document.hidden)warning.textContent='导出期间请保持页面在前台，切到后台可能导致暂停或丢帧。'
+ }
  exporting=true;Vs(false)
  try{
+  document.addEventListener('visibilitychange',visibility)
+  visibility()
   encoder.configure(cfg)
   el=()=>false
   Xe=width;De=height
@@ -67,6 +73,7 @@ async function encode(parts,short,width,fps,progress){
   if(frames.length!==number)throw Error('编码器丢帧，请关闭其他页面再试。')
   return mux(frames,config,width,height,fps,demo?credits:'Roam')
  }finally{
+  document.removeEventListener('visibilitychange',visibility)
   if(encoder.state!=='closed')encoder.close()
   exporting=false;dn=false;el=prev[2];bf=prev[3];_f()
   cameraPart=-1;Nc=prev[4];Ke=null;Gr=null;document.body.classList.remove('photo')
@@ -105,7 +112,7 @@ $('#exportMovie').onclick=()=>{
   const scope=$('#range').value,chapter=+$('#rangeChapter').value,width=+$('#quality').value
   clearFailedPictures()
   abort=false;dn=true
-  Yr('正在合成影片','<p class="hint" id="state">正在准备画面…</p><progress id="encodeProgress" max="1" value="0"></progress><div class="actions"><button class="border" id="cancel">取消导出</button></div>')
+  Yr('正在合成影片','<p class="hint" id="state">正在准备画面…</p><progress id="encodeProgress" max="1" value="0"></progress><div class="hint" id="exportWarning" role="status"></div><div class="actions"><button class="border" id="cancel">取消导出</button></div>')
   $('#cancel').onclick=()=>{abort=true;$('#cancel').disabled=true}
   try{
    const blob=await encode(scope==='one'?[xr[chapter]]:xr,scope==='short',width,24,(n,total,p)=>{

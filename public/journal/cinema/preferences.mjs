@@ -27,3 +27,32 @@ export function validPatch(key, patch){
     ? ['style','hold','camera'].includes(name)
     : validSetting(key,{[name]:value}))
 }
+
+// Null is an unsent field deletion. Acknowledge only the values actually sent,
+// preserving edits made in another tab while a request was in flight.
+export function updateDraft(saved, patches, acknowledge=false){
+  const next={}
+  for(const [key,value] of Object.entries(saved||{})){
+    if(validPatch(key,value))next[key]={...value}
+  }
+  for(const [key,patch] of patches){
+    if(!validPatch(String(key),patch))continue
+    const row=next[key]??={}
+    for(const [field,value] of Object.entries(patch)){
+      if(!acknowledge)row[field]=value
+      else if(row[field]===value)delete row[field]
+    }
+    if(!Object.keys(row).length)delete next[key]
+  }
+  return next
+}
+
+// Snapshot only the fields this operation touches, including unset defaults.
+export function snapshotFields(config, keys, changed){
+  const before=new Map()
+  for(const k of keys){
+    const row=config.get(k)
+    before.set(k,Object.fromEntries(changed.map(name=>[name,row?.[name]??null])))
+  }
+  return before
+}

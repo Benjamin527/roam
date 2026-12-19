@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {validSetting,validPatch,mergeSetting} from './public/journal/cinema/preferences.mjs'
+import {validSetting,validPatch,mergeSetting,updateDraft,snapshotFields} from './public/journal/cinema/preferences.mjs'
 import {createTiming} from './public/journal/cinema/timing.mjs'
 import {installCinema} from './public/journal/cinema/install.mjs'
 
@@ -56,6 +56,9 @@ test('the pinned shell gets one cinema engine and retains its own sample data',(
   assert.ok(result.includes('credits="test only"'))
   assert.equal(result.split(';const cinema=').length,2)
   assert.ok(result.includes('new VideoEncoder'))
+  const noSamples=result.replace(/const assets=[\s\S]*?const validSetting=/,
+    'const assets={},credits="",samples=[],titles={},presets=mi.map(p=>p.road?[2,4,2,0][Ec[p.i]]:p.i%5);\n    const validSetting=')
+  assert.equal(installCinema(noSamples),noSamples)
   assert.throws(()=>installCinema(film.replace('const samples','unknown')),/Unsupported/)
 })
 
@@ -81,4 +84,26 @@ test('independent field edits preserve other choices and imports fill gaps only'
   assert.deepEqual(mergeSetting(existing,{hold:null}),{style:0})
   assert.deepEqual(mergeSetting(existing,{style:2,camera:'eye'},true),{...existing,camera:'eye'})
   assert.deepEqual(existing,{style:0,hold:4})
+})
+
+test('bulk undo restores explicit styles and removes overrides without rolling back other fields',()=>{
+  const config=new Map([[0,{style:0,hold:2}],[1,{camera:'eye'}]])
+  const before=snapshotFields(config,[0,1,2],['style'])
+  for(const k of before.keys())config.set(k,{...config.get(k),style:5})
+  config.get(0).hold=6
+  config.get(1).camera='ride'
+  for(const [k,patch] of before)config.set(k,mergeSetting(config.get(k),patch))
+  assert.deepEqual([...config.values()],[{style:0,hold:6},{camera:'ride'},{}])
+  assert.deepEqual(before.get(2),{style:null})
+})
+
+test('pending edits survive JSON, reject malformed data and only clear acknowledged fields',()=>{
+  const batch=new Map([[1,{style:0,camera:null}],[2,{hold:2}]])
+  const saved=updateDraft({99:{style:2},8:{bad:1}},batch)
+  assert.deepEqual(saved,Object.fromEntries(batch))
+  const later=updateDraft(JSON.parse(JSON.stringify(saved)),[[1,{style:4}],[2,{camera:'eye'}]])
+  const remaining=updateDraft(later,batch,true)
+  assert.deepEqual(remaining,{1:{style:4},2:{camera:'eye'}})
+  assert.deepEqual(updateDraft(remaining,Object.entries(remaining),true),{})
+  assert.deepEqual(updateDraft(saved,[[1,{style:99}],['__proto__',{style:4}]]),saved)
 })

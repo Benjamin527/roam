@@ -322,7 +322,7 @@ function timeline(t) {
  <div class="list">${events(t)}</div></section>
  <aside><section><header><h3>${ic("route")}旅程路线</h3>${btn("tab:1", "查看地图" + ic("next"), "link")}</header>${stops(t)}</section>
  <section><header><h3>${ic("wallet")}本次支出</h3>${btn("cost", ic("plus") + "记一笔", "link")}</header><div class="amount">¥ ${money(total(t))}</div><p class="muted">共 ${t.costs.length} 笔 · 已折算人民币</p></section>
- <section><header><h3>${ic("sun")}当地天气</h3>${btn("weather", "查询天气", "link")}</header><div id="weather" class="muted">按当天城市坐标向 Open-Meteo 查询</div></section></aside></div>`;
+ <section><header><h3>${ic("sun")}当地天气</h3>${btn("weather", "查询天气", "link")}</header><div id="weather" class="muted">${cachedWeather(d)}</div></section></aside></div>`;
 }
 function events(t) {
   const list = t.events
@@ -429,7 +429,7 @@ function mapPage(t) {
  ${demo ? "" : '<p><a class="link" href="/api/roam-journal" target="_blank" rel="noopener noreferrer">行程相册 · 添加照片与放映</a></p>'}
  <div class="map" id="map"></div><div class="tools">${btn("zoomout", "−", "round", "缩小")}${btn("zoomin", "+", "round", "放大")}${btn("fit", "全程", "link")}${btn("tiles", tiles ? "关闭底图" : "加载在线底图", "link")}</div>
  <p class="muted">${tiles ? '在线底图 · <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>' : "路线示意 · 开启底图会向 OpenStreetMap 请求地图瓦片"} · 仅连接已设坐标的城市</p>
- </section><aside><section><header><h3>${ic("pin")}${esc(here().city)}</h3>${btn("city", "编辑坐标", "link")}</header>${stops(t)}${btn("tab:0", "查看当日行程" + ic("next"), "primary")}</section></aside></div>`;
+ </section><aside><section><header><h3>${ic("pin")}<span id="mapCity">${esc(here().city)}</span></h3>${btn("city", "编辑坐标", "link")}</header>${stops(t)}${btn("tab:0", "查看当日行程" + ic("next"), "primary")}</section></aside></div>`;
 }
 function drawMap() {
   const el = $("#map");
@@ -467,6 +467,14 @@ function drawMap() {
   const focus = pts.filter((p) => p.i <= day).at(-1) || pts[0];
   const left = (zoom ? focus.x : (l + r) / 2) * scale - w / 2,
     top = (zoom ? focus.y : (a + b) / 2) * scale - h / 2;
+  // A trip edit replaces the map element. Within one view only focus may move.
+  const view = [tiles, z, left, top, w, h].join(",");
+  if (el.dataset.view === view) {
+    el.querySelector(".marker.focus")?.classList.remove("focus");
+    el.querySelector(`[data-act="point:${focus.i}"]`)?.classList.add("focus");
+    return;
+  }
+  el.dataset.view = view;
   let html = "";
   if (tiles)
     for (let x = Math.floor(left / 256); x < (left + w) / 256; x++)
@@ -483,32 +491,57 @@ function drawMap() {
     html += `<button class="marker ${p === focus ? "focus" : ""}" style="left:${p.x}px;top:${p.y}px" data-act="point:${p.i}"><b></b><span>${esc(p.city)}</span></button>`;
   el.innerHTML = html;
 }
-window.addEventListener("resize", drawMap);
+let resizeTimer;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  if (page === 1) resizeTimer = setTimeout(() => {
+    if (page === 1) drawMap();
+  }, 150);
+});
+function updateMapDay() {
+  $("#mapCity").textContent = here().city;
+  $(".stops .now")?.classList.remove("now");
+  $(`.stops [data-act="stop:${day}"]`)?.classList.add("now");
+  drawMap();
+}
+function updatePlayButton() {
+  const button = $('[data-act="play"]');
+  if (button) button.innerHTML = ic("play") + (playing ? "暂停" : "回放");
+}
 function pause() {
   clearInterval(playing);
   playing = null;
+  updatePlayButton();
 }
 function play() {
-  if (playing) {
-    pause();
-    render();
-    return;
-  }
+  if (playing) return pause();
   const list = unique(trip());
   let pos = 0;
   const step = () => {
     day = list[pos++].i;
     if (pos >= list.length) pause();
-    render();
+    updateMapDay();
   };
   playing = setInterval(step, 2000);
+  updatePlayButton();
   step();
 }
+const weatherCache = new Map();
+const weatherKey = (d) => `${d.lat},${d.lng},${d.date}`;
+function cachedWeather(d) {
+  const key = weatherKey(d), entry = weatherCache.get(key);
+  if (entry && Date.now() < entry.expires) return entry.html;
+  weatherCache.delete(key);
+  return "按当天城市坐标向 Open-Meteo 查询";
+}
 async function weather() {
-  const d = here(),
-    el = $("#weather");
+  const d = here(), key = weatherKey(d);
   if (!located(d)) return toast("请编辑城市，填写坐标");
-  el.textContent = "正在查询…";
+  const update = (html) => {
+    if (page === 0 && trip() && weatherKey(here()) === key && $("#weather"))
+      $("#weather").innerHTML = html;
+  };
+  update("正在查询…");
   try {
     const query = new URLSearchParams({
       latitude: d.lat,
@@ -521,15 +554,18 @@ async function weather() {
     const r = await fetch("https://api.open-meteo.com/v1/forecast?" + query, {
       signal: AbortSignal.timeout(8000),
     });
+    if (!r.ok) throw Error();
     const { daily } = await r.json(),
       n = daily.time.indexOf(d.date);
-    el.innerHTML =
-      (n < 0
+    const html =
+      esc(n < 0
         ? "所选日期不在未来 16 天预报范围内"
         : `${daily.temperature_2m_min[n] ?? "—"} – ${daily.temperature_2m_max[n] ?? "—"} °C · 降水概率 ${daily.precipitation_probability_max[n] ?? "—"}%`) +
       '<br><a href="https://open-meteo.com/" target="_blank" rel="noopener">天气数据来自 Open-Meteo</a>';
+    weatherCache.set(key, { html, expires: Date.now() + 30 * 60_000 });
+    update(html);
   } catch {
-    el.textContent = "天气服务暂不可用，请稍后再试";
+    update("天气服务暂不可用，请稍后再试");
   }
 }
 function download(name, body, type) {
@@ -797,15 +833,26 @@ function upload(photo) {
     },
   );
 }
+function downloadName(title, mime) {
+  const ext = ({
+    "application/pdf": "pdf", "image/jpeg": "jpg",
+    "image/png": "png", "image/webp": "webp",
+  })[mime] || "bin";
+  const name = String(title ?? "").replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g, "_")
+    .trim().replace(/[. ]+$/, "") || "Roam";
+  if (name.toLowerCase().endsWith("." + ext) || (ext === "jpg" && /\.jpeg$/i.test(name)))
+    return name;
+  return name + "." + ext;
+}
 function view(key) {
   const d = trip().docs.find((a) => a.id === key),
     url = "/api/files/" + d.file;
   show(
-    d.title,
+    esc(d.title),
     (d.mime.startsWith("image")
       ? `<img class="full" src="${url}" alt="">`
       : "") +
-      `<footer>${btn("del:docs:" + key, "删除", "danger")}<a class="primary" download="${esc(d.title)}.${d.mime.split("/")[1]}" href="${url}">下载原件</a></footer>`,
+      `<footer>${btn("del:docs:" + key, "删除", "danger")}<a class="primary" download="${esc(downloadName(d.title, d.mime))}" href="${url}">下载原件</a></footer>`,
   );
 }
 
@@ -887,10 +934,7 @@ function importForm() {
 async function action(s) {
   const [a, b, k] = s.split(":"),
     n = Number(b);
-  if (a !== "play" && playing) {
-    pause();
-    render();
-  }
+  if (a !== "play" && playing) pause();
   switch (a) {
     case "close":
       return modal.close();
@@ -911,6 +955,7 @@ async function action(s) {
       settings();
       return;
     case "logout":
+      weatherCache.clear();
       localStorage.removeItem("roamOffline");
       localStorage.removeItem("offline");
       localStorage.removeItem("roamSelected");
@@ -964,11 +1009,12 @@ async function action(s) {
       break;
     case "stop":
       day = n;
+      if (page === 1) return updateMapDay();
       if (page === 0) $(".rail").scrollIntoView();
       break;
     case "point":
       day = n;
-      break;
+      return updateMapDay();
     case "city":
       return cityForm();
     case "event":

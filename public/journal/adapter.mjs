@@ -3,6 +3,10 @@ import {installScenes} from './picker.mjs'
 
 // Only used with the administrator-installed offline player, never an HTTP upload.
 export function enhance(source,css) {
+  // The pinned player previously bypassed the browser cache for all requests.
+  // Only its binary GETs can use the private HTTP cache.
+  source=source.replace('fetch("/api/memories"+r,{method:t,body:e,headers:{"X-Roam":"1"},cache:"no-store"}',
+    'fetch("/api/memories"+r,{method:t,body:e,headers:{"X-Roam":"1"},cache:t==="GET"&&r?"default":"no-store"}')
   const end='R1();})();'
   // A previously exported copy may already include our picker. Replace both
   // blocks on upgrade so each action (especially Save) has one listener.

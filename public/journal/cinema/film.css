@@ -3,14 +3,14 @@
 #source:after{content:' ⇄'}
 .samples #begin span{font-size:0}
 .samples #begin span:after{content:'播放示例';font-size:16px}
-#stats{font-size:13px}
+#stats{font-size:13px;font-variant-numeric:tabular-nums}
 #stats:after{content:' ⓘ'}
 .samples:not(.cover) #cut:before{content:'示例';border:1px solid #ffda9d7a;color:var(--gold);padding:0 6px;border-radius:4px;font-size:11px}
 .photo header,.photo footer{text-shadow:0 1px 4px #000;filter:drop-shadow(0 1px 6px #0008)}
 .photo #sceneText{visibility:hidden}
 .samplebox{position:relative;margin-top:16px}
-#monitor{width:100%;display:block;border-radius:13px}
-#sampleflag{position:absolute;right:10px;top:10px;background:#081725a6;color:#fff9;padding:3px 8px;font-size:11px;border-radius:5px}
+#monitor{width:100%;display:block;border-radius:13px;max-height:33dvh;object-fit:contain}
+#sampleflag{position:absolute;right:10px;top:10px;background:#081725a6;color:#fff;padding:3px 8px;font-size:11px;border-radius:5px}
 .sources{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;color:#bccdd9}
 #saveFilm{display:inline-flex;padding:12px 22px;text-decoration:none}
 #encodeProgress{accent-color:#f7d09e;width:100%}
@@ -23,15 +23,16 @@
  #stats{font-size:11px}#backup{font-size:12px}
  .controls{gap:11px}.controls button{min-width:20px}
 }
-@media(max-width:405px){#foot{gap:4px}#stats{max-width:35%}#home svg{display:none}nav{gap:10px}nav button{font-size:12px}.controls{gap:7px}#clock{font-size:11px}#swatches button small{font-size:10px}}
-
-#stats{font-variant-numeric:tabular-nums}
-@media(max-width:405px){#stats{max-width:none;font-size:10px;line-height:1.2}#source{font-size:11px}#backup{font-size:11px}}
-@media(max-width:360px){#add{padding:7px 9px}nav{gap:8px}#stats{max-width:32%}.controls{gap:5px}.controls button{min-width:17px}}
+@media(max-width:405px){
+ #foot{gap:4px}#stats{max-width:none;font-size:10px;line-height:1.2}
+ #home svg{display:none}nav{gap:10px}nav button{font-size:12px}.controls{gap:7px}
+ #clock,#source,#backup{font-size:11px}#swatches button small{font-size:10px}
+}
+@media(max-width:390px){nav{gap:8px}#add{padding:8px 10px}}
+@media(max-width:360px){#stats{max-width:32%}.controls{gap:5px}.controls button{min-width:17px}}
 @media(orientation:landscape) and (max-height:530px){
  .controls button{min-height:23px}footer{bottom:1vh}.controls{gap:14px}#progress{height:16px}
 }
-#sampleflag{color:#fff}
 #film[hidden]{display:none}
 
 dialog:has(#studio){width:min(986px,97vw);height:min(910px,96dvh);margin:auto;border-radius:20px;border:1px solid #ffffff20;overflow:hidden;background:#0e1c29;box-shadow:0 24px 95px #02070e80}
@@ -64,8 +65,8 @@ dialog:has(#studio) .content{height:calc(100% - 66px);padding:0}
 #partNav svg{width:17px}
 #partNav #allParts{display:none}
 #detail .samplebox{margin:0;background:#05121b;border-radius:13px}
-#monitor{max-height:33dvh;object-fit:contain}
-#detail .partLine{padding:9px 0 12px;font-size:12px;color:#a7bac8}
+#detail .partLine{gap:4px;padding:6px 0 9px;font-size:12px;color:#a7bac8}
+#partUpload{color:var(--gold);font-size:13px;min-height:28px}
 #saveState{color:#b6d9ce;min-height:22px}
 #designs{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
 #designs button{position:relative;display:flex;flex-direction:column;gap:5px;font-size:13px;border:1px solid #ffffff19;padding:5px 5px 6px;border-radius:11px;background:#192b3b}
@@ -102,11 +103,6 @@ body:has(#tryBadge:not([hidden])) header{visibility:hidden}
  #description{font-size:12px}
  #tryBadge{top:max(16px,env(safe-area-inset-top))}
 }
-@media(max-width:390px){nav{gap:8px}#add{padding:8px 10px}}
-
-
-#partUpload{color:var(--gold);font-size:13px;min-height:28px}
-#detail .partLine{gap:4px;padding:6px 0 9px}
 @media(min-width:821px) and (max-height:970px){
  #detail{padding-top:11px}#partNav{margin-bottom:8px}
  #monitor{max-height:29dvh}#designs canvas{max-height:8dvh}

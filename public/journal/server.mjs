@@ -14,7 +14,7 @@ function page(source){
   const policy="default-src 'none'; script-src 'sha256-"+hash+"'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'"
   return {html:Buffer.from(source),policy}
 }
-export function journalHandler({db,dir,fail,read}){
+export function journalHandler({db,dir,fail,read,cacheBinary}){
   db.exec(`CREATE TABLE IF NOT EXISTS journal_2027(id TEXT PRIMARY KEY,k INTEGER,at REAL,note TEXT,taken TEXT,sortkey INTEGER,photo BLOB,thumb BLOB);
     CREATE TABLE IF NOT EXISTS journal_animation(target TEXT PRIMARY KEY, setting TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS album_node ON journal_2027(k,sortkey);`)
@@ -79,6 +79,7 @@ export function journalHandler({db,dir,fail,read}){
       const field=match[2]?'thumb':'photo'
       const record=db.prepare('SELECT '+field+' AS jpg FROM journal_2027 WHERE id=?').get(match[1])
       if(!record)fail(404,'照片不存在')
+      cacheBinary(res)
       return send(200,Buffer.from(record.jpg),'image/jpeg')
     }
     if(match&&!match[2]&&method==='DELETE'){

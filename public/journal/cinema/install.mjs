@@ -1,5 +1,5 @@
 import {readFileSync} from 'node:fs'
-import {validSetting,validPatch,mergeSetting} from './preferences.mjs'
+import {validSetting,validPatch,mergeSetting,updateDraft,snapshotFields} from './preferences.mjs'
 import {createTiming} from './timing.mjs'
 
 const read = name => readFileSync(new URL(name,import.meta.url),'utf8')
@@ -13,7 +13,8 @@ const requireMatch = condition => {
 // Only read the private declarations from an administrator-installed Cinema
 // edition. They remain in the authenticated document. Never run them in Node.
 function privateData(block){
-  if(!block)return 'const assets={},credits="",samples=[],titles={},presets=mi.map(p=>p.road?[2,4,2,0][Ec[p.i]]:p.i%5);'
+  const empty='const assets={},credits="",samples=[],titles={},presets=mi.map(p=>p.road?[2,4,2,0][Ec[p.i]]:p.i%5);'
+  if(!block||block.includes(empty))return empty
   function declaration(name,terminator='\n'){
     const start=block.indexOf('const '+name+'=')
     const end=block.indexOf(terminator,start)
@@ -88,6 +89,8 @@ export function installCinema(html){
     const validSetting=${validSetting.toString()}
     const validPatch=${validPatch.toString()}
     const mergeSetting=${mergeSetting.toString()}
+    const updateDraft=${updateDraft.toString()}
+    const snapshotFields=${snapshotFields.toString()}
     const hasSamples=samples.length===mi.length && samples.every(row=>row.length)
     const {pace,cameraU,isScenic,shotFrames,sourceTime}=(${createTiming.toString()})(Ec,Vf,Tf)
     ${player}

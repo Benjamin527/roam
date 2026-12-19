@@ -1,4 +1,4 @@
-const CACHE = "roam-v2";
+const CACHE = "roam-v3";
 const shell = [
   "/",
   "/icon.svg",
@@ -36,13 +36,17 @@ self.addEventListener("fetch", (e) => {
     u.origin === location.origin &&
     shell.includes(u.pathname)
   ) {
-    e.respondWith(
-      fetch(e.request)
-        .then((r) => {
-          if (r.ok) caches.open(CACHE).then((c) => c.put(e.request, r.clone()));
-          return r;
-        })
-        .catch(() => caches.match(e.request)),
+    const cache = caches.open(CACHE);
+    const cached = cache.then((c) => c.match(e.request)).catch(() => undefined);
+    const network = fetch(e.request);
+    // Register the write synchronously so the worker lives past a cache hit.
+    e.waitUntil(
+      network.then((r) => {
+        if (!r.ok || r.redirected || r.status === 206) return;
+        const copy = r.clone();
+        return cache.then((c) => c.put(e.request, copy));
+      }).catch(() => {}),
     );
+    e.respondWith(cached.then((hit) => hit || network));
   }
 });
