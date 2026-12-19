@@ -1,9 +1,10 @@
 import {readFileSync} from 'node:fs'
+import {validSetting} from './preferences.mjs'
 import {createTiming} from './timing.mjs'
 
 const read = name => readFileSync(new URL(name,import.meta.url),'utf8')
 const css = read('film.css')
-const player = ['mp4.js','draw.js','engine.js','export.js'].map(read).join('\n')
+const player = ['mp4.js','draw.js','engine.js','studio.js','export.js'].map(read).join('\n')
 const picker = '/* roam-scenes:start */'
 const requireMatch = condition => {
   if(!condition)throw Error('Unsupported offline film layout')
@@ -17,7 +18,7 @@ function privateData(block){
     const start=block.indexOf('const '+name+'=')
     const end=block.indexOf(terminator,start)
     requireMatch(start>=0 && end>start)
-    return block.slice(start,end)+';\n'
+    return block.slice(start,end).replace(/;+$/, '')+';\n'
   }
   const start=block.indexOf('const samples=[')
   const end=block.indexOf('\n]',start)
@@ -67,14 +68,20 @@ export function installCinema(html){
     change('En(Pe-o.begin,0,5)','En(Pe-o.begin,0,o.end-o.begin)')
     change('h1(ys)','h1(cinema.cameraU(Ke,ys))')
   }
+  if(html.includes('be=await g1()}'))change('be=await g1()}','be=await g1();await cinema.loadSettings()}')
+  if(html.includes('end:t+n*c+i+hold,index:s}')){
+    change('a.push({x:o,begin:t+n*c+i,end:t+n*c+i+hold,index:s}),i+=hold',
+      'let seconds=cinema.seconds(r.k,hold);a.push({x:o,begin:t+n*c+i,end:t+n*c+i+seconds,index:s}),i+=seconds')
+  }
   const parts=html.split(picker)
   requireMatch(parts.length===3 && html.includes('cinema.tick(t)'))
   const script=`;const cinema=(()=>{
     ${data}
+    const validSetting=${validSetting.toString()}
     const hasSamples=samples.length===mi.length && samples.every(row=>row.length)
     const {pace,cameraU,isScenic,shotFrames,sourceTime}=(${createTiming.toString()})(Ec,Vf,Tf)
     ${player}
-    return {prepare,update,tick,examples,pace,cameraU,get demo(){return demo},get speed(){return playSpeed},get exporting(){return exporting}}
+    return {prepare,update,tick,examples,pace,cameraU,seconds,loadSettings,get demo(){return demo},get speed(){return playSpeed},get exporting(){return exporting}}
   })();\n`
   return parts[0]+css+picker+parts[1]+script+picker+parts[2]
 }

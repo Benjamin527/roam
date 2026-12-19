@@ -75,7 +75,9 @@ export function installScenes(api, makeScenes, allocate) {
     const img=$('#large')
     api.photoURL(id).then(url=>{if(img.isConnected)img.src=url}).catch(e=>notify(e.message))
   }
-  function pick(k) {
+  let occurrence=null
+  function pick(k,preferred=null) {
+    occurrence=preferred
     pending=groupOf(k)
     $('#files').value=''
     $('#files').click()
@@ -96,6 +98,7 @@ export function installScenes(api, makeScenes, allocate) {
       $('#occurrence').innerHTML=repeats?`<label for="when" class="field">放映时间</label>
         <select id="when"><option value="">自动匹配拍摄日期</option>${pending.slots.map((c,i)=>
           `<option value="${c.k}">第 ${i+1} 次 · ${esc(c.stamp)}</option>`).join('')}</select>`:''
+      if(repeats && pending.slots.some(c=>c.k===occurrence))$('#when').value=String(occurrence)
       const hint=()=>{
         $('#placement').textContent=!repeats?'将在「'+pending.name+'」放映。':
           $('#when').value?'这批照片都会放在选中的这一次。':
@@ -156,7 +159,7 @@ export function installScenes(api, makeScenes, allocate) {
     const [action,value]=tag.split(':')
     if(action==='upload')browse(true)
     if(action==='pick')pick(Number(value))
-    if(action==='again')pick(pending.id)
+    if(action==='again')pick(pending.id,$('#when')?.value?Number($('#when').value):null)
     if(action==='group')album(Number(value))
     if(action==='save')commit().catch(e=>notify(e.message))
   })

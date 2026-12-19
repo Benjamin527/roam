@@ -91,6 +91,13 @@ test("private data, conflict protection, file round-trip and persistence", async
   assert.equal((await put(1)).status, 200);
   assert.equal((await call(url)).status, 404);
   const root = "/api/memories";
+  const animation = root + "/animation";
+  const edits = { 2: { style: 5, hold: 3.5 }, 3: { style: 1, camera: "eye" } };
+  assert.equal((await call(animation, "GET", undefined, false)).status, 401);
+  assert.equal((await call(animation, "PUT", "{}", false)).status, 401);
+  assert.equal((await call(animation, "PUT", JSON.stringify(edits))).status, 200);
+  assert.equal((await call(animation, "PUT", JSON.stringify({ 2: null, 3: {style:99} }))).status, 400);
+  assert.deepEqual(await (await call(animation)).json(), edits);
   const entry = { id: "a".repeat(32), k: 1, at: 0.4, taken: "", note: "", order: 1 };
   const photo = root + "/" + entry.id;
   const jpg = Buffer.from("ffd8ff00ffd9", "hex");
@@ -108,6 +115,9 @@ test("private data, conflict protection, file round-trip and persistence", async
   assert.equal((await call(photo)).status, 401);
   await login();
   assert.deepEqual(await (await call(root)).json(), [entry]);
+  assert.deepEqual(await (await call(animation)).json(), edits);
+  assert.equal((await call(animation, "PUT", JSON.stringify({ 2: null }))).status, 200);
+  assert.deepEqual(await (await call(animation)).json(), { 3: edits[3] });
   for (const path of [photo, photo + "/small"]) {
     assert.equal((await call(path, "GET", undefined, false)).status, 401);
     assert.deepEqual(Buffer.from(await (await call(path)).arrayBuffer()), jpg);

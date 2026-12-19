@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {validSetting} from './public/journal/cinema/preferences.mjs'
 import {createTiming} from './public/journal/cinema/timing.mjs'
 import {installCinema} from './public/journal/cinema/install.mjs'
 
@@ -56,4 +57,16 @@ test('the pinned shell gets one cinema engine and retains its own sample data',(
   assert.equal(result.split(';const cinema=').length,2)
   assert.ok(result.includes('new VideoEncoder'))
   assert.throws(()=>installCinema(film.replace('const samples','unknown')),/Unsupported/)
+})
+
+test('segment preferences accept built-in choices and refuse invalid updates',()=>{
+  for(let style=0;style<6;style++){
+    assert.ok(validSetting('0',{style,hold:1.5,camera:'eye'}))
+    assert.ok(validSetting('22',{style,hold:12,camera:'ride'}))
+  }
+  assert.ok(validSetting('8',null))
+  for(const k of ['-1','23','01','__proto__'])assert.ok(!validSetting(k,{}))
+  for(const record of [[],{style:'2'},{style:6},{camera:'invalid'},{hold:2.2},{hold:0},{hold:'3'},{hold:13},{html:'test'}]){
+    assert.ok(!validSetting('4',record))
+  }
 })

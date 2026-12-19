@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto'
 import {readFileSync, existsSync} from 'node:fs'
 import {join} from 'node:path'
+import {validSetting} from './cinema/preferences.mjs'
 import {installCinema} from './cinema/install.mjs'
 import {enhance} from './adapter.mjs'
 
@@ -15,6 +16,7 @@ function page(source){
 }
 export function journalHandler({db,dir,fail,read}){
   db.exec(`CREATE TABLE IF NOT EXISTS journal_2027(id TEXT PRIMARY KEY,k INTEGER,at REAL,note TEXT,taken TEXT,sortkey INTEGER,photo BLOB,thumb BLOB);
+    CREATE TABLE IF NOT EXISTS journal_animation(target TEXT PRIMARY KEY, setting TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS album_node ON journal_2027(k,sortkey);`)
   const setup=page(readAsset('setup.html'))
   const build=src=>{
@@ -40,6 +42,30 @@ export function journalHandler({db,dir,fail,read}){
       return send(200,result.html,'text/html; charset=utf-8')
     }
     if(!film)fail(409,'请先开启行程相册')
+    if(path==='/api/memories/animation'){
+      if(method==='GET'){
+        const rows=db.prepare('SELECT target,setting FROM journal_animation').all()
+        return send(200,Object.fromEntries(rows.map(r=>[r.target,JSON.parse(r.setting)])))
+      }
+      if(method!=='PUT')return send(405,{})
+      const changes=JSON.parse((await read(req,16384)).toString())
+      if(!changes || typeof changes!=='object'||Array.isArray(changes))fail(400,'设置格式错误')
+      const entries=Object.entries(changes)
+      for(const [target,value] of entries){
+        if(!validSetting(target,value))fail(400,'动画设置超出范围')
+      }
+      const save=db.prepare('INSERT OR REPLACE INTO journal_animation VALUES (?,?)')
+      const remove=db.prepare('DELETE FROM journal_animation WHERE target=?')
+      db.exec('BEGIN IMMEDIATE')
+      try{
+        for(const [target,value] of entries){
+          if(value&&Object.keys(value).length)save.run(target,JSON.stringify(value))
+          else remove.run(target)
+        }
+        db.exec('COMMIT')
+      }catch(e){db.exec('ROLLBACK');throw e}
+      return send(200,{ok:true})
+    }
     const root=path==='/api/memories'
     if(root&&method==='GET')return send(200,db.prepare('SELECT '+fields+' FROM journal_2027 ORDER BY sortkey').all())
     const match=path.match(/^\/api\/memories\/([a-f0-9]{32})(\/small)?$/)

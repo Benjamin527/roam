@@ -15,7 +15,7 @@ async function encode(parts,short,width,fps,progress){
  const lengths=parts.map(p=>shotFrames(p,short,fps))
  let still=-1
  const total=lengths.reduce((a,b)=>a+b,0)
- const prev=[hn,Pe,el,bf]
+ const prev=[hn,Pe,el,bf,Nc]
  abort=false;exporting=true;dn=true;Vs(false)
  try{
   encoder.configure(cfg)
@@ -23,6 +23,7 @@ async function encode(parts,short,width,fps,progress){
   Xe=width;De=height
   if(je){je.setPixelRatio(1);je.setSize(width,height,false)}
   for(const [index,p] of parts.entries()){
+   switchCamera(p,true)
    const n=lengths[index],style=project[p.k]
    for(let f=0;f<n;f++){
     if(abort)throw Error('已取消导出')
@@ -65,12 +66,12 @@ async function encode(parts,short,width,fps,progress){
  }finally{
   if(encoder.state!=='closed')encoder.close()
   exporting=false;dn=false;el=prev[2];bf=prev[3];_f()
-  Ke=null;Gr=null;document.body.classList.remove('photo')
+  cameraPart=-1;Nc=prev[4];Ke=null;Gr=null;document.body.classList.remove('photo')
   if(prev[0])eu();else Pi(prev[1])
  }
 }
 $('#exportMovie').onclick=()=>{
- Yr('导出 MP4',`<p class="hint">${demo?'示例放映 · 仅使用示例图片':'我的放映 · '+be.length+' 张个人照片，不含示例'}　/　${Nc==='ride'?'跟随视角':'第一视角'}</p>
+ Yr('导出 MP4',`<p class="hint">${demo?'示例放映 · 仅使用示例图片':'我的放映 · '+be.length+' 张个人照片，不含示例'}　/　按各段风格与视角导出</p>
  <label class="field" for="range">影片范围</label><select id="range"><option value="short">全程速览 · ${gf(Math.round(xr.reduce((sum,p)=>sum+shotFrames(p,true),0)/24))}</option><option value="all">完整放映 · ${gf(Math.round(On))}</option><option value="one">单独导出一段</option></select>
  <select hidden aria-label="指定导出片段" id="rangeChapter">${options(Ke?.k??Math.min(6,mi.length-1))}</select>
  <label class="field" for="quality">横屏画质</label><select id="quality"><option value="1280">HD · 720p / 24 fps</option><option value="1920">Full HD · 1080p / 24 fps</option></select>

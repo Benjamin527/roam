@@ -3,7 +3,8 @@ const styles=[
  ['旅行手札','相纸层叠，像翻开一本相册'],
  ['车窗掠影','沿窗横移，保留身边的路途'],
  ['双幅故事','两张并排，交替点亮'],
- ['胶片放映','胶片滑动，定格在画面中央']
+ ['胶片放映','胶片滑动，定格在画面中央'],
+ ['原幅留白','保留完整构图，适合竖拍和合影']
 ]
 const clamp=v=>Math.max(0,Math.min(1,v)), ease=v=>clamp(v)**2*(3-2*clamp(v))
 const idx=i=>String(i+1).padStart(2,'0')
@@ -117,6 +118,21 @@ function draw(ctx,p,sel,images,style,alpha=1,preview=false){
     fill('rgba(6,20,33,'+(.35*(1-lit))+')',x,y,cw,ch)
   }
   type(left,H*(P?.75:.774),W*.8,'left',.86)
+ }else if(style===5){
+  pair((im,t)=>{
+   picture(im,0,0,W,H,1.3+t*.04)
+   fill('#061522e5')
+   const maxW=W*(P?.89:.55),maxH=H*(P?.48:.68)
+   const z=Math.min(maxW/im.width,maxH/im.height)
+   const x=W*(P?.5:.65),y=H*(P?.385:.48)
+   const dw=z*im.width,dh=z*im.height
+   ctx.save()
+   ctx.shadowColor='#0008';ctx.shadowBlur=24*unit
+   fill('#f8f3e8',x-dw/2-5*unit,y-dh/2-5*unit,dw+10*unit,dh+10*unit)
+   ctx.restore()
+   picture(im,x-dw/2,y-dh/2,dw,dh,1,.5,0,true)
+  })
+  type(P?W*.5:left,H*(P?.75:.53),P?W*.84:W*.26,P?'center':'left',.86)
  }else{
   fill('#14171a')
   const cw=P?W*.793:Math.min(H*.88,W*.56),ch=H*(P?.4:.463),y=H*(P?.193:.166)
