@@ -181,6 +181,33 @@ function show(title, body) {
   modal.innerHTML = `<header><h2>${esc(title)}</h2>${btn("close", ic("close"), "round", "关闭")}</header>${body}`;
   if (!modal.open) modal.showModal();
 }
+// Keep the editor nodes (including unsaved fields and handlers) across prompts.
+function confirmChange(message, label = "确认删除") {
+  document.body.append($("#toast"));
+  const previous = [...modal.childNodes];
+  const focus = document.activeElement;
+  modal.innerHTML = `<h2 id="question">${esc(message)}</h2>
+    <footer class="confirmation"><button class="outline">取消</button>
+    <button class="primary">${esc(label)}</button></footer>`;
+  modal.setAttribute("aria-labelledby", "question");
+  return new Promise((resolve) => {
+    function finish(accepted) {
+      modal.oncancel = null;
+      modal.removeAttribute("aria-labelledby");
+      modal.replaceChildren(...previous);
+      focus?.focus();
+      resolve(accepted);
+    }
+    modal.oncancel = (event) => {
+      event.preventDefault();
+      finish(false);
+    };
+    const [cancel, accept] = modal.querySelectorAll("button");
+    cancel.onclick = () => finish(false);
+    accept.onclick = () => finish(true);
+    cancel.focus();
+  });
+}
 async function api(path, method = "GET", body) {
   const r = await fetch("/api/" + path, {
     method,
@@ -271,7 +298,7 @@ async function boot(justLogged = false) {
   page = 0;
   render();
 }
-function render() {
+function render(change) {
   const t = trip();
   const nav = t
     ? tabs
@@ -284,6 +311,8 @@ function render() {
  <main>${readonly ? '<div class="notice">离线阅读 · 仅限行程，联网后请刷新</div>' : demo ? '<div class="notice">本机预览 · 修改只保存在此浏览器</div>' : ""}
  ${t ? hero(t) + [timeline, mapPage, documents, ledger, album][page](t) : empty()}</main>`;
   if (t) {
+    if (change === "tab") $("main").classList.add("switch-page");
+    if (change === "day" || change === "stop") $(".grid").classList.add("switch-day");
     localStorage.roamSelected = t.id;
     const rail = $(".days"),
       sel = $(".days .selected");
@@ -304,6 +333,11 @@ function empty() {
   return `<div class="hero intro"><small>ROAM &nbsp; / &nbsp; TRAVEL JOURNAL</small><h1>从第一站开始</h1><p>新建旅程，或导入一份已有的计划。</p></div><div class="tools center">${btn("new", ic("plus") + "新建旅程", "primary")}${btn("import", "导入行程", "outline")}${btn("sample", "体验示例", "outline")}</div>`;
 }
 function hero(t) {
+  const cover = !demo && !readonly &&
+    t.docs.find((d) => d.photo && d.mime?.startsWith("image"));
+  const background = cover
+    ? ` style="--cover:url(/api/files/${encodeURIComponent(cover.file)})"`
+    : "";
   const ds = t.days,
     first = ds[0].date,
     last = ds.at(-1).date;
@@ -311,7 +345,7 @@ function hero(t) {
   const left = Math.round(
     (Date.parse(first) - Date.parse(today(ds[0]))) / 86400000,
   );
-  return `<div class="hero"><small>TRAVEL JOURNAL &nbsp; / &nbsp; ${first.slice(0, 4)} ${t.sample ? " · 示例" : ""}</small><h1>${esc(t.name)}</h1>
+  return `<div class="hero"${background}><small>TRAVEL JOURNAL &nbsp; / &nbsp; ${first.slice(0, 4)} ${t.sample ? " · 示例" : ""}</small><h1>${esc(t.name)}</h1>
  <p>${ic("cal")}${first.replaceAll("-", ".")} — ${first.slice(0, 4) === last.slice(0, 4) ? fmt(last) : last.replaceAll("-", ".")}<i></i>${ds.length} 天 · ${count} 座城市</p>
  <div class="status"><b></b>${left > 0 ? "距出发 " + left + " 天" : left <= -ds.length ? "旅程已结束" : "旅途第 " + (1 - left) + " 天"}</div>${btn("rename", ic("edit"), "glass", "编辑旅程")}</div>`;
 }
@@ -399,20 +433,23 @@ function documents(t, photo = false) {
   );
 }
 function album(t) {
-  const visited = new Set(
-    trips
-      .filter((o) => !o.sample)
-      .flatMap((o) =>
-        o.days
-          .filter((d) => d.date <= today(d) && d.visited)
-          .map((d) => d.city),
-      ),
+  const visited = new Map();
+  for (const journey of trips) {
+    if (journey.sample) continue;
+    for (const d of journey.days) {
+      if (!d.visited || d.date > today(d)) continue;
+      if (!visited.has(d.city) || d.date < visited.get(d.city))
+        visited.set(d.city, d.date);
+    }
+  }
+  const stamps = [...visited].map(([city, date]) =>
+    `<span class="stamp" title="${esc(city)}"><span aria-hidden="true">✦</span><strong>${esc(city)}</strong><time datetime="${esc(date)}">${esc(date.replaceAll("-", "."))}</time></span>`,
   );
   return (
     panel(
       "我的足迹",
       btn("visited", here().visited ? "取消到访标记" : "标记已到访", "outline"),
-      `<p>${fmt(here().date)} · ${esc(here().city)} &nbsp; ${btn("tab:0", "切换日期", "link")}</p><p class="muted">累计到访 ${visited.size} 座城市 · 仅统计已标记且日期已到的正式旅程</p>${[...visited].map((c) => '<span class="stamp">' + esc(c) + "</span>").join("")}`,
+      `<p>${fmt(here().date)} · ${esc(here().city)} &nbsp; ${btn("tab:0", "切换日期", "link")}</p><p class="muted">累计到访 ${visited.size} 座城市 · 仅统计已标记且日期已到的正式旅程</p><div class="stamps">${stamps.join("")}</div>`,
     ) + documents(t, true)
   );
 }
@@ -694,11 +731,13 @@ function editTrip() {
         'type="number" min="1" max="366"',
       ) +
       '<p class="muted">调整出发日期会整体平移行程。</p>',
-    (v) => {
+    async (v) => {
       const n = Number(v.days);
       if ([...t.events, ...t.costs, ...t.docs].some((a) => a.day >= n))
         throw Error("请先移走末尾日期的安排、账目或附件");
-      if (n < t.days.length && !confirm("确认移除末尾的城市和日期？")) return;
+      if (n < t.days.length &&
+          !(await confirmChange("移除末尾的城市和日期？", "确认移除")))
+        return;
       return modify(
         (o) => {
           o.name = v.name;
@@ -983,7 +1022,7 @@ async function action(s) {
     case "rename":
       return editTrip();
     case "deleteTrip":
-      if (confirm("确定永久删除整个旅程和关联的账目、附件？")) {
+      if (await confirmChange("永久删除整个旅程和关联的账目、附件？")) {
         page = 0;
         return save(
           trips.filter((_, i) => i !== index),
@@ -1031,7 +1070,7 @@ async function action(s) {
     case "view":
       return view(b);
     case "del":
-      if (confirm("确认删除这条记录？"))
+      if (await confirmChange("删除这条记录？"))
         return modify((t) => (t[b] = t[b].filter((x) => x.id !== k)));
       return;
     case "play":
@@ -1061,7 +1100,7 @@ async function action(s) {
     case "import":
       return importForm();
   }
-  render();
+  render(a);
 }
 document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-act]");

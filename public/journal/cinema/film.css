@@ -68,8 +68,9 @@ dialog:has(#studio) .content{height:calc(100% - 66px);padding:0}
 #detail .partLine{gap:4px;padding:6px 0 9px;font-size:12px;color:#a7bac8}
 #partUpload{color:var(--gold);font-size:13px;min-height:28px}
 #saveState{color:#b6d9ce;min-height:22px}
-#designs{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
-#designs button{position:relative;display:flex;flex-direction:column;gap:5px;font-size:13px;border:1px solid #ffffff19;padding:5px 5px 6px;border-radius:11px;background:#192b3b}
+#designs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+#designs button{position:relative;display:flex;flex-direction:column;gap:5px;font-size:13px;border:1px solid transparent;padding:5px 5px 6px;border-radius:11px;background:#ffffff05;color:#bdcdd8}
+#designs button:hover{border-color:#ffffff29;background:#ffffff0c;color:#fff}
 #designs canvas{display:block;width:100%;max-height:9dvh;object-fit:cover;border-radius:7px;background:#0a1622}
 #designs button[aria-pressed=true]{background:#463c31;color:var(--gold);border-color:var(--gold)}
 #designs button[aria-pressed=true]:after{content:"✓";position:absolute;right:8px;top:8px;font-size:12px;color:#101820;background:#f6d7a6;border-radius:50%;width:19px;height:19px}
@@ -78,6 +79,10 @@ dialog:has(#studio) .content{height:calc(100% - 66px);padding:0}
 .tuning select{padding:7px 8px;font-size:14px;color:#fff;min-width:0;flex:1}
 .trialActions{margin-top:16px}
 .trialActions button{flex:1;min-height:44px;padding:9px;font-size:14px}
+#detail #try{background:linear-gradient(110deg,#ffe0ad,#efbc80);color:#172536;font-weight:600;box-shadow:0 4px 14px #0003}
+#detail #try:hover{filter:brightness(1.07)}
+#detail #startHere{color:#cbd9e3;border:1px solid #ffffff21;background:transparent}
+#detail #startHere:hover{background:#ffffff0b}
 .smallActions{justify-content:center;margin-top:12px;gap:21px}
 .smallActions button{font-size:13px;color:#a8c4d4;min-height:30px}
 #tryBadge{position:fixed;top:4vh;left:50%;transform:translateX(-50%);z-index:6;background:#0a182be0;border:1px solid #f5d19e70;padding:9px 16px;border-radius:30px;font-size:14px;color:var(--gold)}
@@ -103,9 +108,25 @@ body:has(#tryBadge:not([hidden])) header{visibility:hidden}
  #description{font-size:12px}
  #tryBadge{top:max(16px,env(safe-area-inset-top))}
 }
-@media(min-width:821px) and (max-height:970px){
- #detail{padding-top:11px}#partNav{margin-bottom:8px}
- #monitor{max-height:29dvh}#designs canvas{max-height:8dvh}
- #description{padding:8px 0}.trialActions{margin-top:11px}.smallActions{margin-top:7px}
+@media(min-width:821px){
+ #detail{padding:clamp(12px,2dvh,22px) clamp(24px,3vw,36px) 24px}
+ #partNav{margin-bottom:clamp(10px,1.6dvh,18px)}
+ #partNav button,.tuning select{border-color:#ffffff1f}
+ #detail .samplebox{background:#07131c;box-shadow:0 14px 30px #020a1259,0 2px 6px #020a1240}
+ #monitor{max-height:32dvh;outline:1px solid #ffffff14;outline-offset:-1px}
+ #detail .partLine{padding:10px 0 16px;flex-wrap:wrap}
+ #designs{gap:10px 14px}
+ #designs canvas{max-height:7.5dvh}
+ #description{padding:14px 0 18px}
+ .tuning{gap:22px}
+ .trialActions{gap:14px;margin-top:20px}
+ #try{flex:1.3}
+ .smallActions{gap:28px}
+}
+@media(min-width:821px) and (max-height:900px){
+ #detail{padding-top:12px}#partNav{margin-bottom:10px}
+ #monitor{max-height:29dvh}#designs canvas{max-height:6.5dvh}
+ #detail .partLine{padding:7px 0 10px}
+ #description{padding:10px 0}.trialActions{margin-top:14px}.smallActions{margin-top:8px}
 }
 @media(max-width:365px){#detail .partLine,#partUpload{font-size:11px}}
