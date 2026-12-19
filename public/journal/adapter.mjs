@@ -25,7 +25,12 @@ export function enhance(source,css) {
       storage:ah, current:()=>Ke?.k??null, progress:()=>ys,
       previewURL:file=>{const url=URL.createObjectURL(file);js.push(url);return url},
       busy:value=>{dn=value}, refresh:Xc, date:M1, process:Xf, save:tu,
-      position:Cf, id:k1
+      position:Cf, id:k1,
+      recover:async ids=>{
+        // A response can be lost after the server committed the image.
+        if(!Dr)return
+        for(const item of await Ms())if(ids.has(item.id)&&!nl(item.id))be.push(item)
+      }
     },${makeScenes.toString()},${allocate.toString()})
     nu=scenes.list; xi=scenes.album; nh=scenes.gallery; rh=scenes.editOptions; Mf=scenes.pick
   })();

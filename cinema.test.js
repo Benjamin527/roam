@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {validSetting} from './public/journal/cinema/preferences.mjs'
+import {validSetting,validPatch,mergeSetting} from './public/journal/cinema/preferences.mjs'
 import {createTiming} from './public/journal/cinema/timing.mjs'
 import {installCinema} from './public/journal/cinema/install.mjs'
 
@@ -69,4 +69,16 @@ test('segment preferences accept built-in choices and refuse invalid updates',()
   for(const record of [[],{style:'2'},{style:6},{camera:'invalid'},{hold:2.2},{hold:0},{hold:'3'},{hold:13},{html:'test'}]){
     assert.ok(!validSetting('4',record))
   }
+})
+
+test('independent field edits preserve other choices and imports fill gaps only',()=>{
+  const existing={style:0,hold:4}
+  assert.ok(validPatch('22',{style:null,camera:'eye'}))
+  for(const value of [null,[],{bad:null},{style:7},{hold:1},{camera:'side'}]){
+    assert.ok(!validPatch('5',value))
+  }
+  assert.ok(!validPatch('23',{hold:null}))
+  assert.deepEqual(mergeSetting(existing,{hold:null}),{style:0})
+  assert.deepEqual(mergeSetting(existing,{style:2,camera:'eye'},true),{...existing,camera:'eye'})
+  assert.deepEqual(existing,{style:0,hold:4})
 })

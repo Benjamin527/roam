@@ -1,5 +1,5 @@
 import {readFileSync} from 'node:fs'
-import {validSetting} from './preferences.mjs'
+import {validSetting,validPatch,mergeSetting} from './preferences.mjs'
 import {createTiming} from './timing.mjs'
 
 const read = name => readFileSync(new URL(name,import.meta.url),'utf8')
@@ -73,15 +73,25 @@ export function installCinema(html){
     change('a.push({x:o,begin:t+n*c+i,end:t+n*c+i+hold,index:s}),i+=hold',
       'let seconds=cinema.seconds(r.k,hold);a.push({x:o,begin:t+n*c+i,end:t+n*c+i+seconds,index:s}),i+=seconds')
   }
+  if(html.includes('chapters:mi,photos:be.slice(r,n).map(ua)')){
+    change('chapters:mi,photos:be.slice(r,n).map(ua)','chapters:mi,settings:cinema.backupSettings(),photos:be.slice(r,n).map(ua)')
+    change('}finally{dn=!1,Xc(),rl(),e&&An(e)}',';e+=await cinema.restoreSettings(i.settings)}finally{dn=!1,Xc(),rl(),e&&An(e)}')
+    change('class="hint">${ah()} ','class="hint">${ah()} 分段风格、视角和时长一并备份，导入时只补充未设置的项目。')
+  }
+  if(html.includes('function Pi(r){Pe=En(r,0,On)')){
+    change('function Pi(r){Pe=En(r,0,On)','function Pi(r){Pe=En(cinema.constrainTrial(r),0,On)')
+  }
   const parts=html.split(picker)
   requireMatch(parts.length===3 && html.includes('cinema.tick(t)'))
   const script=`;const cinema=(()=>{
     ${data}
     const validSetting=${validSetting.toString()}
+    const validPatch=${validPatch.toString()}
+    const mergeSetting=${mergeSetting.toString()}
     const hasSamples=samples.length===mi.length && samples.every(row=>row.length)
     const {pace,cameraU,isScenic,shotFrames,sourceTime}=(${createTiming.toString()})(Ec,Vf,Tf)
     ${player}
-    return {prepare,update,tick,examples,pace,cameraU,seconds,loadSettings,get demo(){return demo},get speed(){return playSpeed},get exporting(){return exporting}}
+    return {prepare,update,tick,examples,pace,cameraU,seconds,loadSettings,backupSettings,restoreSettings,constrainTrial,get demo(){return demo},get speed(){return playSpeed},get exporting(){return exporting}}
   })();\n`
   return parts[0]+css+picker+parts[1]+script+picker+parts[2]
 }

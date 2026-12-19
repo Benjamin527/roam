@@ -10,3 +10,20 @@ export function validSetting(key, value) {
     return false
   })
 }
+
+export function mergeSetting(previous, patch, fillOnly=false) {
+  const merged={...previous}
+  for(const [field,value] of Object.entries(patch)){
+    if(fillOnly && Object.hasOwn(merged,field))continue
+    if(value===null)delete merged[field]
+    else merged[field]=value
+  }
+  return merged
+}
+
+export function validPatch(key, patch){
+  if(!patch||typeof patch!=='object'||Array.isArray(patch)||!validSetting(key,{}))return false
+  return Object.entries(patch).every(([name,value])=>value===null
+    ? ['style','hold','camera'].includes(name)
+    : validSetting(key,{[name]:value}))
+}

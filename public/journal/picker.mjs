@@ -110,11 +110,17 @@ export function installScenes(api, makeScenes, allocate) {
     $('#destination').onchange=update
     update()
   }
-  async function commit() {
-    if (!batch.length || loading) return
+  async function commit(retry=null) {
+    if ((!retry&&!batch.length) || loading) return
+    if(retry){
+      loading=true
+      api.busy(true)
+      try{await api.recover(new Set(retry.rows.map(row=>row.meta.id)))}
+      finally{loading=false;api.busy(false)}
+    }
     loading=true
     api.busy(true)
-    const group=pending, files=batch, errors=[]
+    const group=retry?.group??pending, files=batch, errors=[], failed=[]
     const choice=$('#when')?.value
     const target=choice?{...group,slots:group.slots.filter(c=>c.k===Number(choice))}:group
     batch=[]
@@ -128,16 +134,23 @@ export function installScenes(api, makeScenes, allocate) {
         entries.push({file,taken})
       }
       entries.sort((a,b)=>(a.taken||'z').localeCompare(b.taken||'z'))
-      const plan=allocate(target,entries,k=>byChapter(k).length,api.current())
+      const plan=retry?.rows??allocate(target,entries,k=>byChapter(k).length,api.current())
       for (const [index,row] of plan.entries()){
-        $('#progress-note').textContent=(index+1)+' / '+files.length+'　'+row.file.name
+        $('#progress-note').textContent=(index+1)+' / '+plan.length+'　'+row.file.name
         try{
           const k=row.slot.k
-          const [image,small]=await api.process(row.file)
           const fallback=plan.length===1 && api.current()===k && api.progress()>.05 && api.progress()<.95 ? api.progress() : row.at
-          await api.save({id:api.id(), k, at:api.position(k,row.taken,fallback),taken:row.taken,note:'',order:Date.now()+index},image,small)
+          row.meta??={id:api.id(),k,at:api.position(k,row.taken,fallback),taken:row.taken,note:'',order:Date.now()+index}
+          if(!api.get(row.meta.id)){
+            const [image,small]=await api.process(row.file)
+            await api.save(row.meta,image,small)
+          }
           saved++
-        }catch(e){errors.push(row.file.name+' · '+e.message)}
+        }catch(e){
+          failed.push(row)
+          const why=e.name==='EncodingError'?'图片无法解码，请转成 JPEG 后重试':e.message
+          errors.push(row.file.name+' · '+why)
+        }
       }
     }finally{
       api.busy(false)
@@ -146,9 +159,18 @@ export function installScenes(api, makeScenes, allocate) {
       album(group.id)
     }
     if(errors.length){
-      const detail=document.createElement('p')
-      detail.className='hint del'
-      detail.textContent='未能保存 '+errors.join('、')
+      const detail=document.createElement('section')
+      detail.className='retry-uploads'
+      detail.innerHTML='<strong>还有 '+failed.length+' 张未确认收录</strong><p class="hint"></p>'+
+        '<button class="border">只重试这 '+failed.length+' 张</button><small>请在离开此页前重试，已成功的照片会保留。</small>'
+      detail.querySelector('p').textContent=errors.join('、')
+      const again=detail.querySelector('button')
+      again.onclick=async()=>{
+        again.disabled=true
+        try{await commit({group,rows:failed})}
+        catch{notify('仍无法连接，请联网后重试')}
+        finally{again.disabled=false}
+      }
       dialog.querySelector('.content').prepend(detail)
     }
     notify('已收录 '+saved+' 张 · '+group.name)

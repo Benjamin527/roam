@@ -23,26 +23,60 @@ async function loadSettings(){
    if(!res.ok)throw Error()
    saved=await res.json()
   }else saved=JSON.parse(localStorage.getItem(storageKey)||'{}')
-  if(!Object.keys(saved).length){
+  if(!Object.keys(saved).length&&(!Dr||!sessionStorage.getItem(draftKey))){
    const legacy=JSON.parse(localStorage.getItem('roam.cinema.styles.1')||'null')
    if(Array.isArray(legacy))legacy.forEach((style,k)=>{
     if(style!==presets[k])applySetting(k,{style})
    })
-   if(config.size)persist([...config.keys()])
+   if(config.size)persist([...config.keys()],['style'])
   }else for(const [k,v] of Object.entries(saved))applySetting(+k,v)
  }catch{statusLine('未能读取设置，请检查登录或浏览器存储')}
+ resumeDraft()
 }
-function persist(keys){
- if(!Dr){
-  try{
-   localStorage.setItem(storageKey,JSON.stringify(Object.fromEntries(config)))
-   localStorage.removeItem('roam.cinema.styles.1')
-   statusLine('已保存到此浏览器')
-  }catch{statusLine('无法保存，设置仅本次有效')}
-  return
+const draftKey='roam.pending.cuts.v1'
+const fields=['style','camera','hold']
+function rememberDraft(){
+ try{
+  if(dirty.size)sessionStorage.setItem(draftKey,JSON.stringify(Object.fromEntries(dirty)))
+  else sessionStorage.removeItem(draftKey)
+ }catch{}
+}
+function resumeDraft(){
+ if(!Dr)return
+ try{
+  const saved=JSON.parse(sessionStorage.getItem(draftKey)||'{}')
+  for(const [key,patch] of Object.entries(saved)){
+   if(!validPatch(key,patch))continue
+   const k=Number(key)
+   applySetting(k,mergeSetting(config.get(k),patch))
+   dirty.set(k,patch)
+  }
+ }catch{}
+ if(dirty.size)flushChanges()
+}
+function saveLocal(){
+ try{
+  localStorage.setItem(storageKey,JSON.stringify(Object.fromEntries(config)))
+  localStorage.removeItem('roam.cinema.styles.1')
+  statusLine('已保存到此浏览器')
+  return true
+ }catch{statusLine('无法保存，设置仅本次有效');return false}
+}
+function persist(keys,changed=fields){
+ if(!Dr)return saveLocal()
+ for(const k of keys){
+  const patch={...dirty.get(k)}
+  for(const name of changed)patch[name]=config.get(k)?.[name]??null
+  dirty.set(k,patch)
  }
- for(const k of keys)dirty.set(k,config.get(k)??null)
+ rememberDraft()
  flushChanges()
+}
+async function sendSettings(changes,fillOnly=false){
+ const res=await fetch(settingsURL,{method:'PATCH',headers:{'X-Roam':'1','Content-Type':'application/json',
+  ...(fillOnly?{'X-Roam-Fill':'1'}:{})},body:JSON.stringify(changes),keepalive:true})
+ if(!res.ok)throw Error('无法同步，请检查网络或重新登录')
+ return (await res.json()).updated
 }
 async function flushChanges(){
  if(writing||!dirty.size)return
@@ -51,19 +85,49 @@ async function flushChanges(){
  try{
   while(dirty.size){
    const batch=new Map(dirty)
-   const res=await fetch(settingsURL,{method:'PUT',headers:{'X-Roam':'1','Content-Type':'application/json'},
-     body:JSON.stringify(Object.fromEntries(batch)),keepalive:true})
-   if(!res.ok)throw Error()
-   for(const [k,v] of batch)if(dirty.get(k)===v)dirty.delete(k)
+   const updated=await sendSettings(Object.fromEntries(batch))
+   let refresh=false
+   for(const [k,v] of batch){
+    if(dirty.get(k)!==v)continue
+    dirty.delete(k)
+    if(fields.some(name=>config.get(k)?.[name]!==updated[k]?.[name])){
+     applySetting(k,updated[k]);refresh=true
+    }
+   }
+   rememberDraft()
+   if(refresh&&!exporting){
+    Xc()
+    if(Ke)switchCamera(Ke,true)
+    Ge.dispatchEvent(new Event('settings-synced'))
+   }
   }
   statusLine('已保存到 Roam')
   try{localStorage.removeItem('roam.cinema.styles.1')}catch{}
  }catch{
   statusLine('保存失败 · 点此重试')
-  An('设置未同步，请检查网络和登录')
+  An('改动暂存于此标签页，联网后会重试')
  }finally{writing=false}
 }
 window.addEventListener('online',flushChanges)
+function backupSettings(){
+ return Object.fromEntries(config)
+}
+async function restoreSettings(saved){
+ if(saved===undefined)return ''
+ if(typeof saved!=='object'||Array.isArray(saved)||!Object.entries(saved).every(([k,v])=>v&&validSetting(k,v)))
+  return '，设置无效，已跳过'
+ let incoming=saved
+ if(Dr){
+  try{incoming=await sendSettings(saved,true)}
+  catch{return '，设置同步失败，联网后请重新导入'}
+ }
+ for(const [k,v] of Object.entries(incoming)){
+  const key=Number(k)
+  applySetting(key,Dr?mergeSetting(v,dirty.get(key)||{}):mergeSetting(config.get(key),v,true))
+ }
+ if(!Dr&&!saveLocal())return '，设置仅本次有效'
+ return '，已合并分段设置'
+}
 function switchCamera(p,force=false){
  if(!force&&cameraPart===p.k)return
  cameraPart=p.k
@@ -77,13 +141,13 @@ $('#lens').onclick=()=>{
  toggleLens()
  if(!Ke?.road)return
  applySetting(Ke.k,{...config.get(Ke.k),camera:Nc})
- persist([Ke.k])
+ persist([Ke.k],['camera'])
 }
 const cutButton=$('#cut')
 cutButton.innerHTML=fn('photo')+'分段风格'
 cutButton.onclick=()=>studio(Ke?.k??xr.findIndex(p=>p.inserts.length>0),!Ke)
 const oldHome=$('#home').onclick
-$('#home').onclick=()=>{audition=cameraPart=-1;oldHome()}
+$('#home').onclick=()=>{audition=cameraPart=-1;tryBadge.hidden=true;oldHome()}
 const tryBadge=document.createElement('button')
 tryBadge.id='tryBadge'
 tryBadge.textContent='结束试映 · 返回设置'
@@ -98,6 +162,17 @@ function finishTrial(){
  studio(k)
 }
 tryBadge.onclick=finishTrial
+function constrainTrial(t){
+ if(audition<0||exporting)return t
+ const p=xr[audition]
+ return Math.min(p.end-.01,Math.max(p.start,t))
+}
+document.addEventListener('click',event=>{
+ if(audition<0||!event.target.closest('#film,#here,#pins,#prev,#next,#cut'))return
+ event.preventDefault()
+ event.stopPropagation()
+ finishTrial()
+},true)
 function trialFrame(p){
  if(audition<0||exporting)return
  if(p.k!==audition||Pe>=p.end-.04)finishTrial()
@@ -127,7 +202,7 @@ function studio(initial,overview=false){
    <div id="description"></div>
    <div class="tuning">
     <label id="eyeField">视角<select id="partCamera"><option value="ride">第三人称跟随</option><option value="eye">第一人称</option></select></label>
-    <label>每张照片<select id="hold"><option value="">自动</option>${[1.5,2,2.5,3,3.5,4,5,6,7,8,10,12].map(n=>`<option value="${n}">${n} 秒</option>`).join('')}</select></label>
+    <label>每张照片<select id="hold"><option value="">自动</option>${Array.from({length:22},(_,i)=>1.5+i/2).map(n=>`<option value="${n}">${n} 秒</option>`).join('')}</select></label>
    </div>
    <div class="trialActions"><button id="try" class="gold">${fn('play')}试映本段</button><button id="startHere" class="border">从这里放映</button></div>
    <div class="smallActions"><button id="undoPart" disabled>撤销</button><button id="resetPart">恢复本段推荐</button><button id="every">风格应用到全部</button></div>
@@ -153,9 +228,10 @@ function studio(initial,overview=false){
   k=target;undo=null;showPart();if(!phone())focusRow()
  }
  function update(value){
-  undo={k,old:config.get(k)??null}
+  const changed=value?fields.filter(f=>config.get(k)?.[f]!==value[f]):fields
+  undo={k,old:config.get(k)??null,changed}
   applySetting(k,value)
-  persist([k]);refreshPart()
+  persist([k],changed);refreshPart()
  }
  function refreshPart(){
   Xc()
@@ -163,6 +239,7 @@ function studio(initial,overview=false){
   preview()
  }
  async function preview(){
+  clearFailedPictures()
   const token=++previewId
   cancelAnimationFrame(cycle)
   const part=xr[k],setting=config.get(k)||{},style=project[k]
@@ -232,15 +309,20 @@ function studio(initial,overview=false){
  $('#resetPart').onclick=()=>update(null)
  $('#undoPart').onclick=()=>{
   if(!undo)return
-  applySetting(undo.k,undo.old);undo=null;persist([k]);refreshPart()
+  const {old,changed}=undo
+  const patch=Object.fromEntries(changed.map(f=>[f,old?.[f]??null]))
+  applySetting(k,mergeSetting(config.get(k),patch));undo=null;persist([k],changed);refreshPart()
  }
  $('#every').onclick=()=>{
   const style=project[k]
   if(!confirm('将全部片段改为「'+styles[style][0]+'」？保留各段视角和时长。'))return
   for(const p of mi)applySetting(p.k,{...config.get(p.k),style})
-  undo=null;persist(mi.map(p=>p.k));refreshPart()
+  undo=null;persist(mi.map(p=>p.k),['style']);refreshPart()
  }
  $('#startHere').onclick=()=>{cameraPart=-1;Cp(k)}
  $('#try').onclick=()=>{cameraPart=-1;audition=k;tryBadge.hidden=false;Cp(k)}
+ const sync=()=>{if(root.isConnected)preview()}
+ Ge.addEventListener('settings-synced',sync)
+ Ge.addEventListener('close',()=>Ge.removeEventListener('settings-synced',sync),{once:true})
  preview();requestAnimationFrame(focusRow)
 }

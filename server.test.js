@@ -34,11 +34,11 @@ test("private data, conflict protection, file round-trip and persistence", async
     });
     await once(server.stdout, "data");
   }
-  const call = (path, method = "GET", body, auth = true) =>
+  const call = (path, method = "GET", body, auth = true, headers = {}) =>
     fetch("http://127.0.0.1:" + port + path, {
       method,
       body,
-      headers: { "X-Roam": "1", Cookie: auth ? session : "" },
+      headers: { "X-Roam": "1", Cookie: auth ? session : "", ...headers },
     });
   async function login() {
     const r = await call("/api/login", "POST", password);
@@ -118,6 +118,18 @@ test("private data, conflict protection, file round-trip and persistence", async
   assert.deepEqual(await (await call(animation)).json(), edits);
   assert.equal((await call(animation, "PUT", JSON.stringify({ 2: null }))).status, 200);
   assert.deepEqual(await (await call(animation)).json(), { 3: edits[3] });
+  const patch = (changes, headers) =>
+    call(animation, "PATCH", JSON.stringify(changes), true, headers);
+  assert.equal((await call(animation, "PATCH", "{}", false)).status, 401);
+  assert.equal((await patch({ 3: { style: 2 }, 4: { unknown: null } })).status, 400);
+  const merged = { ...edits[3], hold: 2 };
+  assert.deepEqual((await (await patch({ 3: { hold: 2 } })).json()).updated, { 3: merged });
+  await patch({ 3: { camera: null } });
+  const backup = { 3: { camera: "ride", style: 4, hold: 10 } };
+  assert.equal((await patch(backup, { "X-Roam-Fill": "1" })).status, 200);
+  assert.deepEqual(await (await call(animation)).json(), { 3: { ...merged, camera: "ride" } });
+  await patch({ 3: { camera: null, style: null, hold: null } });
+  assert.deepEqual(await (await call(animation)).json(), {});
   for (const path of [photo, photo + "/small"]) {
     assert.equal((await call(path, "GET", undefined, false)).status, 401);
     assert.deepEqual(Buffer.from(await (await call(path)).arrayBuffer()), jpg);

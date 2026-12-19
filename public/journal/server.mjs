@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto'
 import {readFileSync, existsSync} from 'node:fs'
 import {join} from 'node:path'
-import {validSetting} from './cinema/preferences.mjs'
+import {validSetting,validPatch,mergeSetting} from './cinema/preferences.mjs'
 import {installCinema} from './cinema/install.mjs'
 import {enhance} from './adapter.mjs'
 
@@ -47,24 +47,30 @@ export function journalHandler({db,dir,fail,read}){
         const rows=db.prepare('SELECT target,setting FROM journal_animation').all()
         return send(200,Object.fromEntries(rows.map(r=>[r.target,JSON.parse(r.setting)])))
       }
-      if(method!=='PUT')return send(405,{})
+      const partial=method==='PATCH'
+      const fill=partial&&req.headers['x-roam-fill']==='1'
+      if(!partial&&method!=='PUT')return send(405,{})
       const changes=JSON.parse((await read(req,16384)).toString())
       if(!changes || typeof changes!=='object'||Array.isArray(changes))fail(400,'设置格式错误')
       const entries=Object.entries(changes)
       for(const [target,value] of entries){
-        if(!validSetting(target,value))fail(400,'动画设置超出范围')
+        if(!(partial?validPatch:validSetting)(target,value))fail(400,'动画设置超出范围')
       }
+      const current=db.prepare('SELECT setting FROM journal_animation WHERE target=?')
+      const updated={}
       const save=db.prepare('INSERT OR REPLACE INTO journal_animation VALUES (?,?)')
       const remove=db.prepare('DELETE FROM journal_animation WHERE target=?')
       db.exec('BEGIN IMMEDIATE')
       try{
-        for(const [target,value] of entries){
+        for(const [target,patch] of entries){
+          const value=partial?mergeSetting(JSON.parse(current.get(target)?.setting||'{}'),patch,fill):patch
+          updated[target]=value
           if(value&&Object.keys(value).length)save.run(target,JSON.stringify(value))
           else remove.run(target)
         }
         db.exec('COMMIT')
       }catch(e){db.exec('ROLLBACK');throw e}
-      return send(200,{ok:true})
+      return send(200,partial?{ok:true,updated}:{ok:true})
     }
     const root=path==='/api/memories'
     if(root&&method==='GET')return send(200,db.prepare('SELECT '+fields+' FROM journal_2027 ORDER BY sortkey').all())

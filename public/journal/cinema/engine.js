@@ -4,9 +4,17 @@ let demo,oldCount=0,exporting=false,abort=false,playSpeed=1,readyFile,project=pr
 const canvas=$('#film'),cache=new Map()
 let atlas
 function decode(src){let im=new Image;im.src=src;return im.decode().then(()=>im)}
+function clearFailedPictures(){
+ for(const [id,item] of cache)if(item.failed)cache.delete(id)
+}
+window.addEventListener('online',()=>{
+ clearFailedPictures()
+ if(!exporting)repaint()
+})
 function picture(x){
  if(!x)return Promise.resolve(null)
  let item=cache.get(x.id)
+ if(item?.failed&&performance.now()>=item.retryAt)item=null
  if(item){cache.delete(x.id);cache.set(x.id,item);return item.promise}
  item={}
  item.promise=(async()=>{
@@ -17,7 +25,7 @@ function picture(x){
    tile.width=l-6;tile.height=h-6
    tile.getContext('2d').drawImage(im,x.code%3*l+3,Math.floor(x.code/3)*h+3,l-6,h-6,0,0,l-6,h-6)
    return tile
- })().then(im=>{item.image=im;if(!exporting)repaint();return im}).catch(e=>{item.failed=true;throw e})
+ })().then(im=>{item.image=im;if(!exporting)repaint();return im}).catch(e=>{item.failed=true;item.retryAt=performance.now()+5000;throw e})
  cache.set(x.id,item)
  if(cache.size>8)cache.delete(cache.keys().next().value)
  return item.promise

@@ -12,3 +12,7 @@
 .scene-preview{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:18px 0}
 .scene-preview img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:7px}
 @media(max-width:480px){.content:has(.scene-tools){padding:5px 16px 28px}.scene-card{padding:11px}.scene-card>i,.scene-card>img{width:35px;height:35px}.scene-card small{font-size:11px}}
+.retry-uploads{padding:14px 16px;border:1px solid #deb88955;border-radius:12px;margin-bottom:16px;background:#302c28}
+.retry-uploads strong{color:var(--gold)}
+.retry-uploads .hint{max-height:6em;overflow:auto;overflow-wrap:anywhere;margin:6px 0 10px}
+.retry-uploads small{display:block;margin-top:8px}
